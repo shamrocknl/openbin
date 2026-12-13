@@ -21,8 +21,8 @@ interface BulkCreateBinsDialogProps {
 }
 
 /**
- * Create a batch of empty, unnamed bins (e.g. a stack of moving boxes) and go
- * straight to printing their labels. Each bin only gets its 6-character code;
+ * Create a batch of empty, unnamed bins (e.g. a stack of moving boxes),
+ * optionally going straight to printing their labels. Each bin only gets its 6-character code;
  * names and contents are added later when the bin is packed.
  */
 export function BulkCreateBinsDialog({ open, onOpenChange, locationId }: BulkCreateBinsDialogProps) {
@@ -32,24 +32,24 @@ export function BulkCreateBinsDialog({ open, onOpenChange, locationId }: BulkCre
   const [countText, setCountText] = useState('10');
   const [areaId, setAreaId] = useState<string | null>(null);
   const [startInactive, setStartInactive] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
 
   const count = Number(countText);
   const countValid = Number.isInteger(count) && count >= 1 && count <= BULK_CREATE_MAX;
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!countValid) return;
-    setSubmitting(true);
+  const [submitting, setSubmittingMode] = useState<'create' | 'print' | null>(null);
+
+  async function createBins(printLabels: boolean) {
+    if (!countValid || submitting) return;
+    setSubmittingMode(printLabels ? 'print' : 'create');
     try {
       const bins: Bin[] = await bulkCreateBins({ locationId, count, areaId, status: startInactive ? 'inactive' : 'active' });
       showToast({ message: `Created ${bins.length} ${bins.length === 1 ? t.bin : t.bins}`, variant: 'success' });
       onOpenChange(false);
-      navigate(`/print?ids=${bins.map((b) => b.id).join(',')}`);
+      if (printLabels) navigate(`/print?ids=${bins.map((b) => b.id).join(',')}`);
     } catch (err) {
       showToast({ message: getErrorMessage(err, `Failed to create ${t.bins}`), variant: 'error' });
     } finally {
-      setSubmitting(false);
+      setSubmittingMode(null);
     }
   }
 
@@ -59,10 +59,10 @@ export function BulkCreateBinsDialog({ open, onOpenChange, locationId }: BulkCre
         <DialogHeader>
           <DialogTitle>{`Create empty ${t.bins}`}</DialogTitle>
           <DialogDescription>
-            {`Create a batch of unnamed ${t.bins}, each with its own code, then print their labels. Add contents when you pack them.`}
+            {`Create a batch of unnamed ${t.bins}, each with its own code, and optionally print their labels. Add contents when you pack them.`}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={(e) => { e.preventDefault(); createBins(true); }} className="space-y-5">
           <div className="space-y-2">
             <Label htmlFor="bulk-create-count" className="text-[13px]">{`Number of ${t.bins}`}</Label>
             <Input
@@ -95,8 +95,11 @@ export function BulkCreateBinsDialog({ open, onOpenChange, locationId }: BulkCre
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!countValid || submitting}>
-              {submitting ? 'Creating...' : 'Create and print labels'}
+            <Button type="button" variant="outline" disabled={!countValid || !!submitting} onClick={() => createBins(false)}>
+              {submitting === 'create' ? 'Creating...' : 'Create'}
+            </Button>
+            <Button type="submit" disabled={!countValid || !!submitting}>
+              {submitting === 'print' ? 'Creating...' : 'Create and print labels'}
             </Button>
           </DialogFooter>
         </form>
