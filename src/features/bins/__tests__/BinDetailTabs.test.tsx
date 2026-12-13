@@ -38,6 +38,7 @@ const baseProps = {
     saveName: vi.fn(), saveNotes: vi.fn(), saveTags: vi.fn(),
     saveAreaId: vi.fn(), saveIcon: vi.fn(), saveColor: vi.fn(),
     saveCardStyle: vi.fn(), saveVisibility: vi.fn(), saveCustomFields: vi.fn(),
+    saveStatus: vi.fn(),
   } as never,
 };
 

@@ -14,6 +14,7 @@ export function buildBinSetClauses(fields: {
   color?: unknown;
   cardStyle?: unknown;
   visibility?: unknown;
+  status?: unknown;
 }): { setClauses: string[]; params: unknown[]; nextParamIdx: number } {
   const setClauses: string[] = [`updated_at = ${d.now()}`];
   const params: unknown[] = [];
@@ -50,6 +51,10 @@ export function buildBinSetClauses(fields: {
   if (fields.visibility !== undefined) {
     setClauses.push(`visibility = $${paramIdx++}`);
     params.push(fields.visibility);
+  }
+  if (fields.status !== undefined) {
+    setClauses.push(`status = $${paramIdx++}`);
+    params.push(fields.status);
   }
 
   return { setClauses, params, nextParamIdx: paramIdx };
@@ -120,7 +125,7 @@ export async function resolveAreaNameChanges(
  */
 export async function buildBinUpdateDiff(
   oldBin: Record<string, unknown>,
-  updates: { name?: unknown; areaId?: unknown; notes?: unknown; tags?: unknown; icon?: unknown; color?: unknown; cardStyle?: unknown; visibility?: unknown; customFields?: Record<string, string> },
+  updates: { name?: unknown; areaId?: unknown; notes?: unknown; tags?: unknown; icon?: unknown; color?: unknown; cardStyle?: unknown; visibility?: unknown; status?: unknown; customFields?: Record<string, string> },
   itemChanges: ItemChanges | null,
 ): Promise<Record<string, { old: unknown; new: unknown }> | null> {
   const newObj: Record<string, unknown> = {};
@@ -132,6 +137,7 @@ export async function buildBinUpdateDiff(
   if (updates.color !== undefined) newObj.color = updates.color;
   if (updates.cardStyle !== undefined) newObj.card_style = updates.cardStyle;
   if (updates.visibility !== undefined) newObj.visibility = updates.visibility;
+  if (updates.status !== undefined) newObj.status = updates.status;
 
   const binFieldChanges = computeChanges(oldBin, newObj, Object.keys(newObj));
 
@@ -156,6 +162,8 @@ export interface InsertBinFields {
   cardStyle: string;
   createdBy: string;
   visibility: string;
+  /** 'active' (default) or 'inactive' */
+  status?: string;
   items: unknown[];
   customFields?: Record<string, string>;
 }
@@ -183,9 +191,9 @@ export async function insertBinWithItems(fields: InsertBinFields, assertLimitUse
         }
 
         await tx(
-          `INSERT INTO bins (id, short_code, location_id, name, area_id, notes, tags, icon, color, card_style, created_by, visibility)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-          [binId, shortCode, fields.locationId, fields.name.trim(), fields.areaId, fields.notes, fields.tags, fields.icon, fields.color, fields.cardStyle, fields.createdBy, fields.visibility]
+          `INSERT INTO bins (id, short_code, location_id, name, area_id, notes, tags, icon, color, card_style, created_by, visibility, status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+          [binId, shortCode, fields.locationId, (fields.name ?? '').trim(), fields.areaId, fields.notes, fields.tags, fields.icon, fields.color, fields.cardStyle, fields.createdBy, fields.visibility, fields.status ?? 'active']
         );
 
         // Insert items

@@ -38,6 +38,15 @@ export interface BinFilters {
   hasNotes: boolean;
   needsOrganizing?: boolean;
   unusedSince?: string;  // 'YYYY-MM-DD'
+  /** Which bins to show by status. Undefined = all (inactive boxes stay findable). */
+  status?: BinStatusFilter;
+}
+
+export type BinStatusFilter = 'active' | 'inactive' | 'all';
+
+/** Effective status filter — the list shows every bin unless narrowed. */
+export function resolveStatusFilter(f: Pick<BinFilters, 'status'> | undefined): BinStatusFilter {
+  return f?.status ?? 'all';
 }
 
 export const EMPTY_FILTERS: BinFilters = {
@@ -51,6 +60,7 @@ export function countActiveFilters(f: BinFilters): number {
   if (f.hasItems) n++;
   if (f.hasNotes) n++;
   if (f.unusedSince) n++;
+  if (f.status && f.status !== 'all') n++;
   return n;
 }
 
@@ -102,6 +112,10 @@ export function useBinList(searchQuery?: string, sort: SortOption = 'updated', f
     }
 
     if (filters) {
+      const statusFilter = resolveStatusFilter(filters);
+      if (statusFilter !== 'all') {
+        filtered = filtered.filter((bin) => (bin.status ?? 'active') === statusFilter);
+      }
       if (filters.tags.length > 0) {
         const selectedTags = filters.tags;
         filtered = filtered.filter((bin) => {
@@ -190,6 +204,8 @@ function buildFilterParams(
     if (filters.hasNotes) p.set('has_notes', 'true');
     if (filters.needsOrganizing) p.set('needs_organizing', 'true');
     if (filters.unusedSince) p.set('unused_since', filters.unusedSince);
+    const statusFilter = resolveStatusFilter(filters);
+    if (statusFilter !== 'all') p.set('status', statusFilter);
   }
 
   const qs = p.toString();
@@ -297,13 +313,32 @@ export async function addBin(options: AddBinOptions): Promise<Bin> {
 
 export async function updateBin(
   id: string,
-  changes: Partial<Pick<Bin, 'name' | 'notes' | 'tags' | 'icon' | 'color' | 'card_style' | 'visibility'>> & { areaId?: string | null; items?: (string | { name: string; quantity?: number | null })[]; cardStyle?: string; customFields?: Record<string, string> }
+  changes: Partial<Pick<Bin, 'name' | 'notes' | 'tags' | 'icon' | 'color' | 'card_style' | 'visibility' | 'status'>> & { areaId?: string | null; items?: (string | { name: string; quantity?: number | null })[]; cardStyle?: string; customFields?: Record<string, string> }
 ): Promise<void> {
   await apiFetch(`/api/bins/${id}`, {
     method: 'PUT',
     body: changes,
   });
   notifyBinsChanged();
+}
+
+export async function bulkCreateBins(options: {
+  locationId: string;
+  count: number;
+  areaId?: string | null;
+  status?: 'active' | 'inactive';
+}): Promise<Bin[]> {
+  const result = await apiFetch<{ results: Bin[]; count: number }>('/api/bins/bulk-create', {
+    method: 'POST',
+    body: {
+      locationId: options.locationId,
+      count: options.count,
+      areaId: options.areaId ?? null,
+      status: options.status ?? 'inactive',
+    },
+  });
+  notifyBinsChanged();
+  return result.results;
 }
 
 export async function addItemsToBin(binId: string, items: (string | { name: string; quantity?: number | null })[]): Promise<BinItem[]> {

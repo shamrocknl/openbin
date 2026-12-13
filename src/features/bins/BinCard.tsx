@@ -3,11 +3,13 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Highlight } from '@/components/ui/highlight';
 import { useTagStyle } from '@/features/tags/useTagStyle';
+import { binLabel } from '@/lib/binLabel';
 import { resolveIcon } from '@/lib/iconMap';
 import { observeResize } from '@/lib/sharedResizeObserver';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import type { Bin } from '@/types';
+import { BinTitle } from './BinTitle';
 import { computeBinCardStyles, TAG_PHOTO_STYLE } from './binCardStyles';
 import { areCommonBinCardPropsEqual } from './binMemoUtils';
 import { useBinCardInteraction } from './useBinCardInteraction';
@@ -124,7 +126,7 @@ export const BinCard = React.memo(function BinCard({ bin, index = 0, onTagClick,
           className="font-semibold text-[15px] text-[var(--text-primary)] leading-snug row-tight min-w-0 overflow-hidden"
         >
           <span className="truncate" style={nameStyle}>
-            <Highlight text={bin.name} query={searchQuery} />
+            <BinTitle bin={bin} searchQuery={searchQuery} />
           </span>
           {bin.visibility === 'private' && (
             <Lock
@@ -242,7 +244,7 @@ export const BinCard = React.memo(function BinCard({ bin, index = 0, onTagClick,
     <div
       tabIndex={0}
       role="button"
-      aria-label={bin.name}
+      aria-label={binLabel(bin)}
       aria-pressed={selectable ? selected : undefined}
       className={cn(
         'group h-full rounded-[var(--radius-lg)] px-4 py-3.5 cursor-pointer transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] select-none bin-card-shadow',

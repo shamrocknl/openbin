@@ -228,6 +228,7 @@ export async function executeFullImportTransaction(params: FullImportParams): Pr
         color: bin.color,
         cardStyle: bin.cardStyle,
         visibility: bin.visibility,
+        status: bin.status,
         customFields: bin.customFields,
       });
 
@@ -251,6 +252,8 @@ export async function executeFullImportTransaction(params: FullImportParams): Pr
         color: bin.color || '',
         cardStyle: bin.cardStyle,
         visibility: bin.visibility,
+        // Inactive bins must be contentless; anything with items imports as active.
+        status: bin.status === 'inactive' && (!bin.items || bin.items.length === 0) ? 'inactive' : 'active',
         customFields: resolvedCustomFields,
         shortCode: bin.shortCode,
         deletedAt: opts?.deletedAt,

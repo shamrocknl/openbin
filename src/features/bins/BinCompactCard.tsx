@@ -1,10 +1,12 @@
 import { Check, Lock } from 'lucide-react';
 import React from 'react';
 import { Highlight } from '@/components/ui/highlight';
+import { binLabel } from '@/lib/binLabel';
 import { resolveIcon } from '@/lib/iconMap';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import type { Bin } from '@/types';
+import { BinTitle } from './BinTitle';
 import { computeBinCardStyles } from './binCardStyles';
 import { areCommonBinCardPropsEqual } from './binMemoUtils';
 import { useBinCardInteraction } from './useBinCardInteraction';
@@ -65,7 +67,7 @@ export const BinCompactCard = React.memo(function BinCompactCard({
           style={nameStyle}
         >
           <span className="truncate min-w-0">
-            <Highlight text={bin.name} query={searchQuery} />
+            <BinTitle bin={bin} searchQuery={searchQuery} />
           </span>
           {bin.visibility === 'private' && (
             <Lock className="h-3 w-3 shrink-0 text-[var(--text-tertiary)]" style={secondaryStyle} />
@@ -112,7 +114,7 @@ export const BinCompactCard = React.memo(function BinCompactCard({
     <div
       tabIndex={0}
       role="button"
-      aria-label={bin.name}
+      aria-label={binLabel(bin)}
       aria-pressed={selectable ? selected : undefined}
       className={cn(
         'group rounded-[var(--radius-md)] px-3 py-2.5 cursor-pointer transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] select-none bin-card-shadow',

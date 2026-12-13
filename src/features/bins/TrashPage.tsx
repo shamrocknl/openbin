@@ -11,6 +11,7 @@ import { useToast } from '@/components/ui/toast';
 import { useLocationList } from '@/features/locations/useLocations';
 import { SettingsPageHeader } from '@/features/settings/SettingsPageHeader';
 import { useAuth } from '@/lib/auth';
+import { binLabel } from '@/lib/binLabel';
 import { useTerminology } from '@/lib/terminology';
 import { usePermissions } from '@/lib/usePermissions';
 import { relativeTime } from '@/lib/utils';
@@ -42,7 +43,7 @@ export function TrashPage() {
   async function handleRestore(bin: Bin) {
     try {
       await restoreBinFromTrash(bin.id);
-      showToast({ message: `"${bin.name}" restored`, variant: 'success' });
+      showToast({ message: `"${binLabel(bin)}" restored`, variant: 'success' });
     } catch {
       showToast({ message: `Failed to restore ${t.bin}`, variant: 'error' });
     }
@@ -102,7 +103,7 @@ export function TrashPage() {
                 <div className="row-spread gap-3">
                   <div className="flex-1 min-w-0">
                     <p className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
-                      {bin.name}
+                      {binLabel(bin)}
                     </p>
                     <p className="text-[12px] text-[var(--text-tertiary)]">
                       Deleted {relativeTime(bin.deleted_at ?? bin.updated_at)}

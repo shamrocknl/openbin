@@ -26,6 +26,8 @@ export function isOperationType(value: unknown): value is OperationType {
 export const OPERATION_VALIDATORS: Record<OperationType, Validator> = {
   create_bin(op, i) {
     const name = validateBinName(op.name);
+    // AI/command-created bins still need a name; only direct creation may leave it blank.
+    if (!name) fail(i, 'create_bin requires "name"');
     validateAreaName(op.area_name, i);
     return {
       type: 'create_bin',

@@ -30,6 +30,10 @@ function parseSortDirFromParams(params: URLSearchParams, sort: SortOption): Sort
   return DEFAULT_BIN_SORT_DIRS[sort];
 }
 
+function parseStatusParam(raw: string | null): BinFilters['status'] {
+  return raw === 'active' || raw === 'inactive' ? raw : undefined;
+}
+
 function parseFiltersFromParams(params: URLSearchParams): BinFilters {
   const tagsRaw = params.get('tags');
   const areasRaw = params.get('areas');
@@ -41,6 +45,7 @@ function parseFiltersFromParams(params: URLSearchParams): BinFilters {
     hasNotes: params.get('has_notes') === 'true',
     needsOrganizing: params.get('needs_organizing') === 'true' || undefined,
     unusedSince: params.get('unused_since') ?? undefined,
+    status: parseStatusParam(params.get('status')),
   };
 }
 
@@ -63,6 +68,7 @@ export function buildViewSearchParams(view: SavedView): string {
   if (f.hasNotes) params.set('has_notes', 'true');
   if (f.needsOrganizing) params.set('needs_organizing', 'true');
   if (f.unusedSince) params.set('unused_since', f.unusedSince);
+  if (f.status && f.status !== 'all') params.set('status', f.status);
   return params.toString();
 }
 
@@ -143,6 +149,7 @@ export function useBinSearchParams() {
     if (filters.hasNotes) params.set('has_notes', 'true');
     if (filters.needsOrganizing) params.set('needs_organizing', 'true');
     if (filters.unusedSince) params.set('unused_since', filters.unusedSince);
+    if (filters.status && filters.status !== 'all') params.set('status', filters.status);
 
     if (page > 1) params.set('page', String(page));
 

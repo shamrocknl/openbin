@@ -1,6 +1,7 @@
 import { ScanLine } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { BinIconBadge } from '@/components/ui/bin-icon-badge';
+import { binLabel } from '@/lib/binLabel';
 import { resolveColor } from '@/lib/colorPalette';
 import { resolveIcon } from '@/lib/iconMap';
 import { cn, flatCard, plural, relativeTime } from '@/lib/utils';
@@ -47,7 +48,7 @@ export function DashboardRecentScans({ bins, scanTimeMap, limit = 3, showTimesta
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <p className="text-[13.5px] font-medium text-[var(--text-primary)] truncate leading-snug">
-                        {bin.name}
+                        {binLabel(bin)}
                       </p>
                       {tagPreview.length > 0 && (
                         <span className="shrink-0 text-[10.5px] font-medium text-[var(--text-tertiary)] px-1.5 py-0.5 rounded-[var(--radius-xs)] bg-[var(--bg-input)] truncate max-w-[5rem]">

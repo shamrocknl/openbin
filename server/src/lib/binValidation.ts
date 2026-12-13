@@ -18,9 +18,14 @@ export function validateBinFields(fields: {
   color?: unknown;
   cardStyle?: unknown;
   visibility?: unknown;
+  status?: unknown;
   customFields?: unknown;
 }): void {
-  const { items, tags, notes, icon, color, cardStyle, visibility, customFields } = fields;
+  const { items, tags, notes, icon, color, cardStyle, visibility, status, customFields } = fields;
+
+  if (status !== undefined && status !== 'active' && status !== 'inactive') {
+    throw new ValidationError('status must be "active" or "inactive"');
+  }
 
   if (items !== undefined && Array.isArray(items) && items.length > 500) {
     throw new ValidationError('Too many items (max 500)');

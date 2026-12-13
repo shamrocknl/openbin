@@ -3,7 +3,7 @@ import { useToast } from '@/components/ui/toast';
 import type { Bin, BinVisibility } from '@/types';
 import { updateBin } from './useBins';
 
-type FieldName = 'name' | 'notes' | 'tags' | 'areaId' | 'icon' | 'color' | 'cardStyle' | 'visibility' | 'customFields';
+type FieldName = 'name' | 'notes' | 'tags' | 'areaId' | 'icon' | 'color' | 'cardStyle' | 'visibility' | 'customFields' | 'status';
 
 export function useAutoSaveBin(bin: Bin | null) {
   const { showToast } = useToast();
@@ -74,6 +74,11 @@ export function useAutoSaveBin(bin: Bin | null) {
     debouncedSave('name', { name: name.trim() }, 300);
   }
 
+  function saveStatus(status: 'active' | 'inactive') {
+    if (!binRef.current || status === (binRef.current.status ?? 'active')) return;
+    doSave('status', { status });
+  }
+
   function saveNotes(notes: string) {
     if (!binRef.current || notes === binRef.current.notes) return;
     debouncedSave('notes', { notes }, 300);
@@ -111,7 +116,7 @@ export function useAutoSaveBin(bin: Bin | null) {
 
   return {
     saveName, saveNotes, saveTags, saveAreaId, saveIcon,
-    saveColor, saveCardStyle, saveVisibility, saveCustomFields,
+    saveColor, saveCardStyle, saveVisibility, saveCustomFields, saveStatus,
     savedFields, savingFields,
   };
 }

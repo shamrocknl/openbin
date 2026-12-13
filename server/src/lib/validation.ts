@@ -45,10 +45,16 @@ export function validateDisplayName(displayName: unknown): string {
   return trimmed;
 }
 
+/**
+ * Validate a bin's display name. The name is optional — a bin is always
+ * identified by its short code, so an empty or missing name returns ''.
+ */
 export function validateBinName(name: unknown): string {
-  if (!name || typeof name !== 'string' || name.trim().length === 0) {
-    throw new ValidationError('Bin name is required');
+  if (name === undefined || name === null) return '';
+  if (typeof name !== 'string') {
+    throw new ValidationError('Bin name must be a string');
   }
+  if (name.trim().length === 0) return '';
   const trimmed = stripUnicodeControl(name.trim());
   if (trimmed.length > 255) {
     throw new ValidationError('Bin name must be 255 characters or less');

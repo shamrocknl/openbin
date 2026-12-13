@@ -50,7 +50,7 @@ export function BinCreateDialog({ open, onOpenChange, prefillName, allTags: allT
     if (!activeLocationId) return;
     setLoading(true);
     try {
-      const { id } = await addBin({
+      const { id, short_code } = await addBin({
         name: data.name,
         locationId: activeLocationId,
         items: data.items,
@@ -81,7 +81,8 @@ export function BinCreateDialog({ open, onOpenChange, prefillName, allTags: allT
       }
       setSuccessInfo([{
         id,
-        name: data.name,
+        // Unnamed bins are identified by their code
+        name: data.name.trim() || short_code,
         icon: data.icon,
         color: data.color,
         itemCount: data.items.length,

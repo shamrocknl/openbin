@@ -33,6 +33,7 @@ export interface ExportBin {
   color: string;
   cardStyle?: string;
   visibility?: 'location' | 'private';
+  status?: 'active' | 'inactive';
   customFields?: Record<string, string>;
   shortCode?: string;
   createdBy?: string;
@@ -254,7 +255,7 @@ export async function buildAreaPathMap(locationId: string): Promise<Map<string, 
  */
 export async function insertBinWithShortCode(
   locationId: string,
-  bin: { name: string; notes: string; tags: string[]; icon: string; color: string; cardStyle?: string; visibility?: 'location' | 'private'; customFields?: Record<string, string>; shortCode?: string; deletedAt?: string | null; createdAt: string; updatedAt: string },
+  bin: { name: string; notes: string; tags: string[]; icon: string; color: string; cardStyle?: string; visibility?: 'location' | 'private'; status?: 'active' | 'inactive'; customFields?: Record<string, string>; shortCode?: string; deletedAt?: string | null; createdAt: string; updatedAt: string },
   areaId: string | null,
   userId: string,
   tx?: TxQueryFn,
@@ -267,9 +268,9 @@ export async function insertBinWithShortCode(
     const shortCode = attempt === 0 && validCode ? validCode : generateShortCode(bin.name);
     try {
       await q(
-        `INSERT INTO bins (id, short_code, location_id, name, area_id, notes, tags, icon, color, card_style, visibility, created_by, created_at, updated_at, deleted_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-        [id, shortCode, locationId, bin.name, areaId, bin.notes, bin.tags, bin.icon, bin.color, bin.cardStyle || '', bin.visibility || 'location', userId, bin.createdAt, bin.updatedAt, bin.deletedAt || null]
+        `INSERT INTO bins (id, short_code, location_id, name, area_id, notes, tags, icon, color, card_style, visibility, status, created_by, created_at, updated_at, deleted_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+        [id, shortCode, locationId, bin.name, areaId, bin.notes, bin.tags, bin.icon, bin.color, bin.cardStyle || '', bin.visibility || 'location', bin.status === 'inactive' ? 'inactive' : 'active', userId, bin.createdAt, bin.updatedAt, bin.deletedAt || null]
       );
       if (bin.customFields && Object.keys(bin.customFields).length > 0) {
         await replaceCustomFieldValues(id, bin.customFields, locationId, tx);
@@ -700,6 +701,7 @@ export function buildExportBinEntry(
     color: bin.color as string,
     cardStyle: (bin.card_style as string) || undefined,
     visibility: bin.visibility !== 'location' ? (bin.visibility as 'private') : undefined,
+    status: bin.status === 'inactive' ? 'inactive' : undefined,
     customFields,
     shortCode: bin.short_code as string,
     createdBy: (bin.created_by as string) || undefined,

@@ -227,7 +227,6 @@ export function BinCreateForm({
 
   function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
     onSubmit({
       name: name.trim(),
       items: binItemsToPayload(items),
@@ -316,17 +315,15 @@ export function BinCreateForm({
             style={aiFill.styleFor('name', 0)}
           >
             <div className="flex items-center justify-between">
-              <label htmlFor="bin-name" className={sectionHeader}>Name</label>
+              <label htmlFor="bin-name" className={sectionHeader}>Display name <span className="font-normal normal-case text-[var(--text-tertiary)]">(optional)</span></label>
               {aiFill.filled.has('name') && <AiBadge onUndo={() => handleUndoAiField('name')} />}
             </div>
             <Input
               id="bin-name"
               value={name}
               onChange={(e) => { setName(e.target.value); setNameError(null); }}
-              onBlur={() => { if (!name.trim()) setNameError('Name is required'); }}
-              placeholder="e.g., Holiday Decorations"
+              placeholder="e.g., Holiday Decorations — or leave blank to use the code"
               maxLength={255}
-              required
               aria-invalid={!!nameError}
               className={cn(nameError && 'border-[var(--destructive)] focus-visible:ring-[var(--destructive)]')}
             />
@@ -438,14 +435,14 @@ export function BinCreateForm({
               Cancel
             </Button>
           )}
-          <Button type="submit" disabled={!name.trim() || submitting}>
+          <Button type="submit" disabled={submitting}>
             {submitting ? 'Creating...' : (submitLabel ?? 'Create')}
           </Button>
         </div>
       ) : (
         <Button
           type="submit"
-          disabled={!name.trim() || submitting}
+          disabled={submitting}
           className="w-full rounded-[var(--radius-md)] h-11 text-[15px]"
         >
           {submitting ? 'Creating...' : (submitLabel ?? `Create ${t.Bin}`)}

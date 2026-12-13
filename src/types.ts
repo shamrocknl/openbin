@@ -108,6 +108,8 @@ export interface ItemCheckoutWithContext extends ItemCheckout {
   origin_bin_color: string;
 }
 
+export type BinStatus = 'active' | 'inactive';
+
 export interface Bin {
   id: string;
   short_code: string;
@@ -124,6 +126,8 @@ export interface Bin {
   created_by: string;
   created_by_name: string;
   visibility: BinVisibility;
+  /** 'inactive' = folded / out of use. Older servers omit it (treat as active). */
+  status?: BinStatus;
   custom_fields: Record<string, string>;
   created_at: string;
   updated_at: string;
