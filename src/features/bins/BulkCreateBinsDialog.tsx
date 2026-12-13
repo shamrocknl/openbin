@@ -12,7 +12,7 @@ import { getErrorMessage } from '@/lib/utils';
 import type { Bin } from '@/types';
 import { bulkCreateBins } from './useBins';
 
-export const BULK_CREATE_MAX = 200;
+export const BULK_CREATE_MAX = 25;
 
 interface BulkCreateBinsDialogProps {
   open: boolean;
@@ -87,7 +87,7 @@ export function BulkCreateBinsDialog({ open, onOpenChange, locationId }: BulkCre
           <label htmlFor="bulk-create-inactive" className="row-spread gap-3 cursor-pointer">
             <span className="min-w-0">
               <span className="block text-[14px] text-[var(--text-primary)]">Start as inactive</span>
-              <span className="block text-[12px] text-[var(--text-tertiary)]">{`Hidden from the ${t.bin} list until you activate them (e.g. folded boxes).`}</span>
+              <span className="block text-[12px] text-[var(--text-tertiary)]">{`Empty boxes that are not in use yet (e.g. folded). Activate them when you pack them.`}</span>
             </span>
             <Switch id="bulk-create-inactive" checked={startInactive} onCheckedChange={setStartInactive} />
           </label>

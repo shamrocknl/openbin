@@ -166,3 +166,31 @@ describe('POST /api/ai/summarize-bin', () => {
     expect(res.status).toBeGreaterThanOrEqual(400);
   });
 });
+
+describe('inactive bins must be empty', () => {
+  it('rejects marking a bin with items inactive, and adding items to an inactive bin', async () => {
+    const { token } = await createTestUser(app);
+    const location = await createTestLocation(app, token);
+    const bin = await createTestBin(app, token, location.id, { items: ['hammer'] });
+    const auth = { Authorization: `Bearer ${token}` };
+
+    const bad = await request(app).put(`/api/bins/${bin.id}`).set(auth).send({ status: 'inactive' });
+    expect(bad.status).toBe(422);
+
+    const ok = await request(app).put(`/api/bins/${bin.id}`).set(auth).send({ items: [], status: 'inactive' });
+    expect(ok.status).toBe(200);
+    expect(ok.body.status).toBe('inactive');
+
+    const add = await request(app).post(`/api/bins/${bin.id}/items`).set(auth).send({ items: ['nail'] });
+    expect(add.status).toBe(422);
+    const put = await request(app).put(`/api/bins/${bin.id}`).set(auth).send({ items: ['nail'] });
+    expect(put.status).toBe(422);
+  });
+
+  it('caps bulk-create at 25', async () => {
+    const { token } = await createTestUser(app);
+    const location = await createTestLocation(app, token);
+    const res = await request(app).post('/api/bins/bulk-create').set('Authorization', `Bearer ${token}`).send({ locationId: location.id, count: 26 });
+    expect(res.status).toBe(422);
+  });
+});

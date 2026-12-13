@@ -38,15 +38,15 @@ export interface BinFilters {
   hasNotes: boolean;
   needsOrganizing?: boolean;
   unusedSince?: string;  // 'YYYY-MM-DD'
-  /** Which bins to show by status. Undefined = active only (inactive/folded bins hidden). */
+  /** Which bins to show by status. Undefined = all (inactive boxes stay findable). */
   status?: BinStatusFilter;
 }
 
 export type BinStatusFilter = 'active' | 'inactive' | 'all';
 
-/** Effective status filter — the list hides inactive bins unless asked. */
+/** Effective status filter — the list shows every bin unless narrowed. */
 export function resolveStatusFilter(f: Pick<BinFilters, 'status'> | undefined): BinStatusFilter {
-  return f?.status ?? 'active';
+  return f?.status ?? 'all';
 }
 
 export const EMPTY_FILTERS: BinFilters = {
@@ -60,7 +60,7 @@ export function countActiveFilters(f: BinFilters): number {
   if (f.hasItems) n++;
   if (f.hasNotes) n++;
   if (f.unusedSince) n++;
-  if (f.status && f.status !== 'active') n++;
+  if (f.status && f.status !== 'all') n++;
   return n;
 }
 

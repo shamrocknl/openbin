@@ -35,6 +35,11 @@ router.post('/:id/items', asyncHandler(async (req, res) => {
 
   await assertLocationWritable(access.locationId);
 
+  const statusResult = await query<{ status: string }>('SELECT status FROM bins WHERE id = $1', [id]);
+  if (statusResult.rows[0]?.status === 'inactive') {
+    throw new ValidationError('Cannot add items to an inactive bin. Mark it active first.');
+  }
+
   // Get max position
   const maxResult = await query<{ max_pos: number | null }>(
     'SELECT MAX(position) as max_pos FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL',

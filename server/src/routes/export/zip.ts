@@ -237,6 +237,7 @@ router.post('/locations/:id/import/zip', importLimiter, zipUpload, requireLocati
     color?: string;
     cardStyle?: string;
     visibility?: 'location' | 'private';
+    status?: 'active' | 'inactive';
     customFields?: Record<string, string>;
     shortCode?: string;
     createdBy?: string;
@@ -309,6 +310,7 @@ router.post('/locations/:id/import/zip', importLimiter, zipUpload, requireLocati
         color: bin.color || '',
         cardStyle: bin.cardStyle,
         visibility: bin.visibility,
+        status: bin.status,
         customFields: bin.customFields,
         shortCode: bin.shortCode,
         createdBy: bin.createdBy,

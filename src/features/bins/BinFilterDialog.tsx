@@ -270,14 +270,14 @@ export function BinFilterDialog({
 
           {/* Status — active vs inactive (folded) bins */}
           <div className="space-y-2.5">
-            <SectionHeader label="Status" count={draft.status && draft.status !== 'active' ? 1 : 0} />
+            <SectionHeader label="Status" count={draft.status && draft.status !== 'all' ? 1 : 0} />
             <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Status">
-              {([['active', 'Active'], ['inactive', 'Inactive'], ['all', 'All']] as const).map(([value, label]) => (
+              {([['all', 'All'], ['active', 'Active'], ['inactive', 'Inactive (empty)']] as const).map(([value, label]) => (
                 <AreaPill
                   key={value}
                   name={label}
-                  selected={(draft.status ?? 'active') === value}
-                  onToggle={() => setDraft((d) => ({ ...d, status: value === 'active' ? undefined : value }))}
+                  selected={(draft.status ?? 'all') === value}
+                  onToggle={() => setDraft((d) => ({ ...d, status: value === 'all' ? undefined : value }))}
                 />
               ))}
             </div>

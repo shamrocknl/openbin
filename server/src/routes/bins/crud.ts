@@ -25,6 +25,10 @@ router.post('/', asyncHandler(async (req, res) => {
   const name = validateBinName(req.body.name);
   validateBinFields({ items, tags, notes, icon, color, cardStyle, visibility, status, customFields });
 
+  if (status === 'inactive' && Array.isArray(items) && items.length > 0) {
+    throw new ValidationError('An inactive bin must be empty');
+  }
+
   await requireMemberOrAbove(locationId, req.user!.id, 'create bins');
 
   await assertLocationWritable(locationId);
@@ -184,6 +188,24 @@ router.put('/:id', asyncHandler(async (req, res) => {
     [id]
   );
   const oldBin = oldResult.rows[0];
+
+  // Inactive bins must be empty: reject if the resulting state is inactive with items.
+  const resultingStatus = status ?? oldBin?.status;
+  if (resultingStatus === 'inactive') {
+    let itemCount: number;
+    if (Array.isArray(items)) {
+      itemCount = items.length;
+    } else {
+      const countResult = await query<{ n: number | string }>(
+        'SELECT COUNT(*) AS n FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL',
+        [id]
+      );
+      itemCount = Number(countResult.rows[0]?.n ?? 0);
+    }
+    if (itemCount > 0) {
+      throw new ValidationError('A bin with items cannot be inactive. Remove its items first.');
+    }
+  }
 
   if (areaId !== undefined && areaId) {
     await verifyAreaInLocation(areaId, access.locationId);

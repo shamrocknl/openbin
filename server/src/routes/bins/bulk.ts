@@ -12,7 +12,7 @@ import { validateBinName } from '../../lib/validation.js';
 
 const router = Router();
 
-export const BULK_CREATE_MAX = 200;
+export const BULK_CREATE_MAX = 25;
 
 // POST /api/bins/bulk-create — create N empty, unnamed bins (e.g. a stack of
 // moving boxes) in one call. Each bin gets a normal random 6-character short

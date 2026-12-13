@@ -126,6 +126,10 @@ export function BinDetailPage() {
 
   function handleToggleStatus() {
     if (!bin) return;
+    if (!isInactive && bin.items.length > 0) {
+      showToast({ message: 'Remove all items before marking this bin inactive', variant: 'error' });
+      return;
+    }
     autoSave.saveStatus(isInactive ? 'active' : 'inactive');
   }
 

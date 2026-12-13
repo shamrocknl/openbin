@@ -88,9 +88,9 @@ export function BinSearchBar({
                 Has notes
               </DismissibleBadge>
             )}
-            {filters.status && filters.status !== 'active' && (
+            {filters.status && filters.status !== 'all' && (
               <DismissibleBadge onDismiss={() => setFilters({ ...filters, status: undefined })} ariaLabel="Remove status filter">
-                {filters.status === 'inactive' ? 'Inactive' : 'Active + inactive'}
+                {filters.status === 'inactive' ? 'Inactive' : 'Active'}
               </DismissibleBadge>
             )}
             {filters.needsOrganizing && (
