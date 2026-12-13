@@ -283,7 +283,8 @@ export function ThermalPrintCard({ bins }: ThermalPrintCardProps) {
             ))}
           </div>
 
-          <CopiesStepper label="Copies per label" value={settings.copies} onChange={(v) => update('copies', v)} />
+          <CopiesStepper label="Copies of each label" value={settings.copies} onChange={(v) => update('copies', v)} max={20} />
+          <p className="px-1 -mt-2 text-[12px] text-[var(--text-tertiary)]">E.g. 4 to stick the same label on every side of a box. Applies to printing and PNG download.</p>
 
           <div className="px-1">
             <span className="text-[12px] text-[var(--text-secondary)] font-medium block mb-2">Preview</span>
