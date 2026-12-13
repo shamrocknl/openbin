@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useScanHistory } from '@/features/dashboard/scanHistory';
 import { BinUsageSection } from '@/features/usage/BinUsageSection';
+import { binLabel } from '@/lib/binLabel';
 import { resolveColor } from '@/lib/colorPalette';
 import { resolveIcon } from '@/lib/iconMap';
 import { generateQRDataURL } from '@/lib/qr';
@@ -91,7 +92,7 @@ export function BinDetailInformationTab({ bin }: BinDetailInformationTabProps) {
               {qrUrl && (
                 <img
                   src={qrUrl}
-                  alt={`QR code for ${bin.name}`}
+                  alt={`QR code for ${binLabel(bin)}`}
                   className="w-full h-full block"
                 />
               )}

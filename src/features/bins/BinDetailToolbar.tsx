@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { ArrowRightLeft, ChevronLeft, ChevronRight, Copy, Loader2, Lock, MoreHorizontal, Palette, Pin, Printer, Share2, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowRightLeft, ChevronLeft, ChevronRight, Copy, Loader2, Lock, MoreHorizontal, Package, PackageX, Palette, Pin, Printer, Share2, Sparkles, Trash2, Wand2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -10,6 +10,7 @@ import { useMenuKeyboard } from '@/lib/useMenuKeyboard';
 import { usePopover } from '@/lib/usePopover';
 import { cn, focusRing } from '@/lib/utils';
 import type { Bin, Location } from '@/types';
+import { BinTitle } from './BinTitle';
 
 interface BinDetailToolbarProps {
   bin: Bin;
@@ -38,6 +39,11 @@ interface BinDetailToolbarProps {
   showShareButton: boolean;
   onSaveName: (name: string) => void;
   nameSaved: boolean;
+  /** Fill the display name from the bin's contents (AI or first items). */
+  onGenerateName?: () => void;
+  isGeneratingName?: boolean;
+  /** Toggle active / inactive (folded). Omit to hide the menu entry. */
+  onToggleStatus?: () => void;
 }
 
 export function BinDetailToolbar({
@@ -66,6 +72,9 @@ export function BinDetailToolbar({
   showShareButton,
   onSaveName,
   nameSaved,
+  onGenerateName,
+  isGeneratingName,
+  onToggleStatus,
 }: BinDetailToolbarProps) {
   const t = useTerminology();
   const { visible, animating, close, toggle } = usePopover();
@@ -94,7 +103,8 @@ export function BinDetailToolbar({
   function commitName() {
     setEditingName(false);
     const trimmed = nameValue.trim();
-    if (trimmed && trimmed !== bin.name) {
+    // The display name is optional — clearing it is a valid edit.
+    if (trimmed !== bin.name) {
       onSaveName(trimmed);
     } else {
       setNameValue(bin.name);
@@ -128,6 +138,8 @@ export function BinDetailToolbar({
 
       <div className="min-w-0 flex-1 flex lg:justify-center items-center gap-2">
         {editingName ? (
+          <div className="flex items-baseline gap-2 w-full min-w-0">
+          <span className="font-mono tracking-[0.06em] text-[17px] font-semibold text-[var(--text-primary)] shrink-0">{bin.short_code}</span>
           <input
             ref={inputRef}
             value={nameValue}
@@ -137,17 +149,18 @@ export function BinDetailToolbar({
               if (e.key === 'Enter') { e.preventDefault(); commitName(); }
               if (e.key === 'Escape') { e.preventDefault(); setNameValue(bin.name); setEditingName(false); }
             }}
-            aria-label="Bin name"
-            className="w-full bg-transparent text-[17px] font-semibold text-[var(--text-primary)] leading-tight border-b border-b-[var(--accent)] outline-none focus-visible:border-b-2 placeholder:text-[var(--text-tertiary)] p-0"
-            placeholder="Name..."
+            aria-label="Display name"
+            className="w-full min-w-0 bg-transparent text-[17px] font-semibold text-[var(--text-primary)] leading-tight border-b border-b-[var(--accent)] outline-none focus-visible:border-b-2 placeholder:text-[var(--text-tertiary)] placeholder:font-normal p-0"
+            placeholder="Display name (optional)"
           />
+          </div>
         ) : (
           <h1 className={cn('m-0 min-w-0 text-[17px] font-semibold leading-tight', nameSaved && 'animate-save-flash')}>
             {(() => {
               const inner = (
                 <>
                   <BinIcon className="hidden lg:block h-5 w-5 text-[var(--text-secondary)] shrink-0" />
-                  <span className="text-[17px] text-[var(--text-primary)] truncate">{bin.name}</span>
+                  <span className="text-[17px] text-[var(--text-primary)] truncate min-w-0"><BinTitle bin={bin} /></span>
                   {bin.visibility === 'private' && (
                     <Lock className="h-3.5 w-3.5 text-[var(--text-tertiary)] shrink-0" aria-label="Private" />
                   )}
@@ -161,7 +174,7 @@ export function BinDetailToolbar({
                     'row-tight min-w-0 w-full cursor-text text-left bg-transparent outline-none rounded-[var(--radius-xs)] font-semibold',
                     focusRing,
                   )}
-                  aria-label={`Edit name: ${bin.name}`}
+                  aria-label={bin.name ? `Edit display name: ${bin.name}` : `Add a display name for ${bin.short_code}`}
                 >
                   {inner}
                 </button>
@@ -239,6 +252,21 @@ export function BinDetailToolbar({
                 </button>
               )}
               {(showAiButton || canPin || canEdit) && <div className="lg:hidden my-1 border-t border-[var(--border-flat)]" />}
+              {canEdit && onGenerateName && (
+                <button type="button" role="menuitem" className={cn(menuItemBase, 'disabled:opacity-40')} onClick={() => handleItem(onGenerateName)} disabled={isGeneratingName || bin.items.length === 0}>
+                  {isGeneratingName ? <Loader2 className="h-4 w-4 text-[var(--text-tertiary)] animate-spin" /> : <Wand2 className="h-4 w-4 text-[var(--text-tertiary)]" />}
+                  Name from contents
+                </button>
+              )}
+              {onToggleStatus && (
+                <button type="button" role="menuitem" className={menuItemBase} onClick={() => handleItem(onToggleStatus)}>
+                  {bin.status === 'inactive'
+                    ? <Package className="h-4 w-4 text-[var(--text-tertiary)]" />
+                    : <PackageX className="h-4 w-4 text-[var(--text-tertiary)]" />}
+                  {bin.status === 'inactive' ? 'Mark as active' : 'Mark as inactive'}
+                </button>
+              )}
+              {canEdit && (onGenerateName || onToggleStatus) && <div className="my-1 border-t border-[var(--border-flat)]" />}
               <button type="button" role="menuitem" className={menuItemBase} onClick={() => handleItem(onPrint)}>
                 <Printer className="h-4 w-4 text-[var(--text-tertiary)]" />
                 Print label

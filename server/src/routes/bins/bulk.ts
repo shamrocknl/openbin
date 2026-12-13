@@ -1,15 +1,70 @@
 import { Router } from 'express';
 import { d, query, withTransaction } from '../../db.js';
 import { asyncHandler } from '../../lib/asyncHandler.js';
-import { getMemberRole, requireAdmin, requireMemberOrAbove, verifyBinAccess, verifyLocationMembership } from '../../lib/binAccess.js';
+import { getMemberRole, requireAdmin, requireMemberOrAbove, verifyAreaInLocation, verifyBinAccess, verifyLocationMembership } from '../../lib/binAccess.js';
 import { fetchBinById } from '../../lib/binQueries.js';
 import { insertBinWithItems } from '../../lib/binUpdateHelpers.js';
 import { remapCustomFieldsForMove } from '../../lib/customFieldHelpers.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/httpErrors.js';
+import { assertLocationWritable } from '../../lib/planGate.js';
 import { logRouteActivity } from '../../lib/routeHelpers.js';
 import { validateBinName } from '../../lib/validation.js';
 
 const router = Router();
+
+export const BULK_CREATE_MAX = 200;
+
+// POST /api/bins/bulk-create — create N empty, unnamed bins (e.g. a stack of
+// moving boxes) in one call. Each bin gets a normal random 6-character short
+// code. Bins start 'inactive' unless status: 'active' is passed.
+// Body: { locationId, count, areaId?, status? }
+router.post('/bulk-create', asyncHandler(async (req, res) => {
+  const { locationId, areaId, status } = req.body ?? {};
+  const count = Number(req.body?.count);
+
+  if (!locationId || typeof locationId !== 'string') {
+    throw new ValidationError('locationId is required');
+  }
+  if (!Number.isInteger(count) || count < 1 || count > BULK_CREATE_MAX) {
+    throw new ValidationError(`count must be a whole number between 1 and ${BULK_CREATE_MAX}`);
+  }
+  if (status !== undefined && status !== 'active' && status !== 'inactive') {
+    throw new ValidationError('status must be "active" or "inactive"');
+  }
+
+  await requireMemberOrAbove(locationId, req.user!.id, 'create bins');
+  await assertLocationWritable(locationId);
+  if (areaId) await verifyAreaInLocation(areaId, locationId);
+
+  const bins: Record<string, unknown>[] = [];
+  for (let i = 0; i < count; i++) {
+    const bin = await insertBinWithItems({
+      locationId,
+      name: '',
+      areaId: areaId || null,
+      notes: '',
+      tags: [],
+      icon: '',
+      color: '',
+      cardStyle: '',
+      createdBy: req.user!.id,
+      visibility: 'location',
+      status: status ?? 'inactive',
+      items: [],
+    }, req.user!.id);
+    bins.push(bin);
+  }
+
+  logRouteActivity(req, {
+    entityType: 'bin',
+    locationId,
+    action: 'create',
+    entityName: `${count} empty bins`,
+    changes: { bulk_create: { old: null, new: bins.map((b) => b.short_code) } },
+  });
+
+  res.status(201).json({ results: bins, count: bins.length });
+}));
 
 // POST /api/bins/:id/move — move bin to a different location (admin only)
 router.post('/:id/move', asyncHandler(async (req, res) => {

@@ -6,10 +6,12 @@ import { Highlight } from '@/components/ui/highlight';
 import { type SortDirection, SortHeader } from '@/components/ui/sort-header';
 import { TableRow as BaseTableRow, Table, TableHeader } from '@/components/ui/table';
 import { useTagStyle } from '@/features/tags/useTagStyle';
+import { binLabel } from '@/lib/binLabel';
 import { resolveColor } from '@/lib/colorPalette';
 import { resolveIcon } from '@/lib/iconMap';
 import { cn, formatDate } from '@/lib/utils';
 import type { Bin, CustomField } from '@/types';
+import { BinTitle } from './BinTitle';
 import { areCommonBinCardPropsEqual } from './binMemoUtils';
 import { useBinCardInteraction } from './useBinCardInteraction';
 import type { BinFilters, SortOption } from './useBins';
@@ -146,7 +148,7 @@ const BinTableRow = React.memo(function BinTableRow({
     <BaseTableRow
       tabIndex={0}
       role="button"
-      aria-label={bin.name}
+      aria-label={binLabel(bin)}
       aria-selected={selectable ? selected : undefined}
       className={cn('select-none group', selected && 'bg-[var(--bg-active)]')}
       onClick={handleClick}
@@ -170,7 +172,7 @@ const BinTableRow = React.memo(function BinTableRow({
           </button>
         )}
         <span className="truncate font-medium text-[14px] text-[var(--text-primary)]">
-          <Highlight text={bin.name} query={searchQuery} />
+          <BinTitle bin={bin} searchQuery={searchQuery} />
         </span>
         {bin.visibility === 'private' && (
           <Lock className="h-3 w-3 shrink-0 text-[var(--text-tertiary)]" />

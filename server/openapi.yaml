@@ -477,6 +477,11 @@ components:
           format: uuid
         name:
           type: string
+          description: Optional display name. May be empty — the short code is the bin's identity.
+        status:
+          type: string
+          enum: [active, inactive]
+          description: inactive = out of use (e.g. a folded moving box); hidden from the default bin list
         area_id:
           type: string
           format: uuid
@@ -3014,6 +3019,12 @@ paths:
             type: string
             enum: ['true']
           description: Filter bins missing tags, area, and items
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, inactive, all]
+          description: Filter by bin status. Omit (or `all`) for both.
         - name: sort
           in: query
           schema:
@@ -5985,6 +5996,86 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /bins/bulk-create:
+    post:
+      tags: [Bins]
+      summary: Create a batch of empty, unnamed bins
+      description: Creates `count` bins with no name or items, each with a random 6-character short code. Bins start `inactive` unless `status` is `active`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locationId, count]
+              properties:
+                locationId:
+                  type: string
+                  format: uuid
+                count:
+                  type: integer
+                  minimum: 1
+                  maximum: 200
+                areaId:
+                  type: string
+                  format: uuid
+                  nullable: true
+                status:
+                  type: string
+                  enum: [active, inactive]
+      responses:
+        '201':
+          description: Bins created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Bin'
+                  count:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /ai/summarize-bin:
+    post:
+      tags: [AI]
+      summary: Suggest a short display name from a bin's contents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    type: string
+                tags:
+                  type: array
+                  items:
+                    type: string
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Suggested name (empty when there are no items)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  source:
+                    type: string
+                    enum: [ai, mock, empty]
   /ai/structure-text:
     post:
       tags: [AI]

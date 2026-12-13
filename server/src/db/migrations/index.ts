@@ -11,6 +11,7 @@ import { relaxCreatedByFks } from './0010_relax_created_by_fks.js';
 import { clearLegacyMonthlyBillingPeriod } from './0011_clear_legacy_monthly_billing_period.js';
 import { resetAiCreditPeriods } from './0012_reset_ai_credit_periods.js';
 import { userConsent } from './0013_user_consent.js';
+import { binStatus } from './0014_bin_status.js';
 import type { Migration } from './types.js';
 
 /**
@@ -31,4 +32,5 @@ export const migrations: Migration[] = [
   clearLegacyMonthlyBillingPeriod,
   resetAiCreditPeriods,
   userConsent,
+  binStatus,
 ];

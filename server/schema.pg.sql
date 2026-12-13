@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS bins (
   color         TEXT NOT NULL DEFAULT '',
   card_style    TEXT NOT NULL DEFAULT '',
   visibility    TEXT NOT NULL DEFAULT 'location' CHECK (visibility IN ('location', 'private')),
+  status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   created_by    TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at    TEXT NOT NULL DEFAULT (NOW()),
   updated_at    TEXT NOT NULL DEFAULT (NOW()),

@@ -96,9 +96,15 @@ describe('validateBinName', () => {
     expect(validateBinName(' Kitchen ')).toBe('Kitchen');
   });
 
-  it('throws for empty / missing name', () => {
-    expect(() => validateBinName('')).toThrow();
-    expect(() => validateBinName(null)).toThrow();
+  it('returns an empty string for empty / missing name (name is optional)', () => {
+    expect(validateBinName('')).toBe('');
+    expect(validateBinName('   ')).toBe('');
+    expect(validateBinName(null)).toBe('');
+    expect(validateBinName(undefined)).toBe('');
+  });
+
+  it('throws for non-string name', () => {
+    expect(() => validateBinName(42)).toThrow();
   });
 
   it('throws when too long', () => {

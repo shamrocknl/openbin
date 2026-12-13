@@ -12,6 +12,7 @@ import { HttpError, ValidationError } from '../lib/httpErrors.js';
 import { aiRateLimiters } from '../lib/rateLimiters.js';
 import type { StructureTextRequest } from '../lib/structureText.js';
 import { structureText } from '../lib/structureText.js';
+import { fallbackBinSummary, summarizeBin } from '../lib/summarizeBin.js';
 import { resolveTaskConfig } from '../lib/taskRouting.js';
 import { transcribeAudio } from '../lib/transcribe.js';
 import { memoryAudioUpload } from '../lib/uploadConfig.js';
@@ -314,6 +315,41 @@ router.post('/structure-text', ...aiRateLimiters, requireAiAccess(), checkAiCred
 
   const result = await structureText(taskConfig, request, settings.structure_prompt || undefined, settings, isDemoUser(req));
   res.json(result);
+}));
+
+// POST /api/ai/summarize-bin — suggest a short display name from a bin's contents.
+// Body: { items: string[], tags?: string[], notes?: string }. Returns { name, source }.
+router.post('/summarize-bin', ...aiRateLimiters, requireAiAccess(), checkAiCredits(), aiRouteHandler('summarize bin', async (req, res) => {
+  const { items, tags, notes } = req.body ?? {};
+  if (!Array.isArray(items)) {
+    throw new ValidationError('items must be an array of item names');
+  }
+  const itemNames = items
+    .map((it: unknown) => (typeof it === 'string' ? it : (it as { name?: unknown })?.name))
+    .filter((n: unknown): n is string => typeof n === 'string' && n.trim().length > 0)
+    .slice(0, 500);
+  if (itemNames.length === 0) {
+    res.json({ name: '', source: 'empty' });
+    return;
+  }
+
+  if (config.aiMock) {
+    res.json({ name: fallbackBinSummary(itemNames), source: 'mock' });
+    return;
+  }
+
+  const settings = await getUserAiSettings(req.user!.id);
+  const taskConfig = await resolveTaskConfig(req.user!.id, 'quickText', settings.config);
+  const name = await summarizeBin(
+    taskConfig,
+    {
+      items: itemNames,
+      tags: Array.isArray(tags) ? tags.filter((t: unknown): t is string => typeof t === 'string') : undefined,
+      notes: typeof notes === 'string' ? notes : undefined,
+    },
+    settings,
+  );
+  res.json({ name: name || fallbackBinSummary(itemNames), source: 'ai' });
 }));
 
 // POST /api/ai/test — test connection with provided credentials.

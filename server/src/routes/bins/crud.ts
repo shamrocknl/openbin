@@ -16,14 +16,14 @@ const router = Router();
 
 // POST /api/bins — create bin
 router.post('/', asyncHandler(async (req, res) => {
-  const { locationId, name, areaId, items, notes, tags, icon, color, visibility, cardStyle, customFields } = req.body;
+  const { locationId, areaId, items, notes, tags, icon, color, visibility, cardStyle, customFields, status } = req.body;
 
   if (!locationId) {
     throw new ValidationError('locationId is required');
   }
 
-  validateBinName(name);
-  validateBinFields({ items, tags, notes, icon, color, cardStyle, visibility, customFields });
+  const name = validateBinName(req.body.name);
+  validateBinFields({ items, tags, notes, icon, color, cardStyle, visibility, status, customFields });
 
   await requireMemberOrAbove(locationId, req.user!.id, 'create bins');
 
@@ -44,11 +44,12 @@ router.post('/', asyncHandler(async (req, res) => {
     cardStyle: cardStyle || '',
     createdBy: req.user!.id,
     visibility: visibility || 'location',
+    status: status || 'active',
     items: Array.isArray(items) ? items : [],
     customFields: customFields || undefined,
   }, req.user!.id);
 
-  logRouteActivity(req, { entityType: 'bin', locationId, action: 'create', entityId: bin.id, entityName: bin.name });
+  logRouteActivity(req, { entityType: 'bin', locationId, action: 'create', entityId: bin.id, entityName: bin.name || bin.short_code });
 
   res.status(201).json(bin);
 }));
@@ -85,6 +86,7 @@ router.get('/', asyncHandler(async (req, res) => {
     hasItems: req.query.has_items as string | undefined,
     hasNotes: req.query.has_notes as string | undefined,
     needsOrganizing: req.query.needs_organizing as string | undefined,
+    status: req.query.status as string | undefined,
     unusedSince: req.query.unused_since as string | undefined,
     sort: req.query.sort as string | undefined,
     sortDir: req.query.sort_dir as string | undefined,
@@ -156,7 +158,8 @@ router.put('/:id', asyncHandler(async (req, res) => {
     throw new ForbiddenError('Viewers cannot edit bins');
   }
 
-  const { name, areaId, items, notes, tags, icon, color, cardStyle, visibility, customFields } = req.body;
+  const { areaId, items, notes, tags, icon, color, cardStyle, visibility, customFields, status } = req.body;
+  const name = req.body.name !== undefined ? validateBinName(req.body.name) : undefined;
 
   // Determine if this update contains metadata changes (anything besides items)
   const hasMetadataChanges = name !== undefined || areaId !== undefined || notes !== undefined
@@ -168,17 +171,16 @@ router.put('/:id', asyncHandler(async (req, res) => {
     throw new ForbiddenError('Only admins or the bin creator can edit bin metadata');
   }
 
-  if (name !== undefined) {
-    validateBinName(name);
-  }
-  validateBinFields({ items, tags, notes, icon, color, cardStyle, visibility, customFields });
+  // status is not metadata: any member may mark a bin active/inactive (e.g. when
+  // unfolding a moving box), the same way members may edit items.
+  validateBinFields({ items, tags, notes, icon, color, cardStyle, visibility, status, customFields });
   if (visibility === 'private' && access.createdBy !== req.user!.id) {
     throw new ForbiddenError('Only the bin creator can set visibility to private');
   }
 
   // Fetch old state for activity log diff
   const oldResult = await query(
-    'SELECT name, area_id, notes, tags, icon, color, card_style, visibility FROM bins WHERE id = $1',
+    'SELECT name, area_id, notes, tags, icon, color, card_style, visibility, status FROM bins WHERE id = $1',
     [id]
   );
   const oldBin = oldResult.rows[0];
@@ -187,7 +189,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
     await verifyAreaInLocation(areaId, access.locationId);
   }
 
-  const { setClauses, params, nextParamIdx } = buildBinSetClauses({ name, areaId, notes, tags, icon, color, cardStyle, visibility });
+  const { setClauses, params, nextParamIdx } = buildBinSetClauses({ name, areaId, notes, tags, icon, color, cardStyle, visibility, status });
   params.push(id);
 
   await query(
@@ -214,11 +216,11 @@ router.put('/:id', asyncHandler(async (req, res) => {
   if (oldBin) {
     const changes = await buildBinUpdateDiff(
       oldBin,
-      { name, areaId, notes, tags, icon, color, cardStyle, visibility },
+      { name, areaId, notes, tags, icon, color, cardStyle, visibility, status },
       itemChanges,
     );
     if (changes) {
-      logRouteActivity(req, { entityType: 'bin', locationId: access.locationId, action: 'update', entityId: id, entityName: bin.name, changes });
+      logRouteActivity(req, { entityType: 'bin', locationId: access.locationId, action: 'update', entityId: id, entityName: bin.name || bin.short_code, changes });
     }
   }
 

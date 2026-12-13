@@ -203,6 +203,7 @@ export function useBinDetailActions(bin: Bin | null | undefined, id: string | un
     canChangeVisibility,
     showAiButton,
     aiEnabled,
+    aiConfigured: aiEnabled && !!aiSettings,
     aiGated,
     activeLocationId,
     // Dialog state

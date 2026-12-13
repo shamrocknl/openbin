@@ -61,3 +61,8 @@ export const TagProposalSchema = z.object({
 });
 
 export type TagProposal = z.infer<typeof TagProposalSchema>;
+
+/** Schema for bin display-name summaries. Used with generateObject() in summarizeBin.ts. */
+export const BinSummarySchema = z.object({
+  name: z.string(),
+});

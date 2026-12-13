@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Boxes,
   MapPin,
   PackageOpen,
   Plus,
@@ -36,6 +37,7 @@ import { BinListDialogs } from './BinListDialogs';
 import { BinListSkeleton } from './BinListSkeleton';
 import { BinSearchBar } from './BinSearchBar';
 import { BinTableView } from './BinTableView';
+import { BulkCreateBinsDialog } from './BulkCreateBinsDialog';
 import { buildBinBulkActions } from './buildBinBulkActions';
 import { DeleteBinDialog } from './DeleteBinDialog';
 import { SearchBarOverflowMenu } from './SearchBarOverflowMenu';
@@ -80,6 +82,7 @@ export function BinListPage() {
     prevLocationRef.current = activeLocationId;
   }, [activeLocationId, clearAll]);
   const { isAdmin, canWrite, canCreateBin } = usePermissions();
+  const [bulkCreateOpen, setBulkCreateOpen] = useState(false);
   const resetPage = useCallback(() => setPage(1), [setPage]);
   const { pageSize, setPageSize, pageSizeOptions } = usePageSize(resetPage);
   const { bins, totalCount, totalPages, isLoading, error } = usePaginatedBinList(debouncedSearch, sort, sortDir, filters, page, pageSize, setPage);
@@ -194,6 +197,19 @@ export function BinListPage() {
                 </Tooltip>
               )}
             </div>
+            {canCreateBin && (
+              <Tooltip content={`Create empty ${t.bins}`} side="bottom">
+                <Button
+                  onClick={() => setBulkCreateOpen(true)}
+                  size="icon"
+                  variant="ghost"
+                  className="h-10 w-10 rounded-[var(--radius-sm)]"
+                  aria-label={`Create empty ${t.bins}`}
+                >
+                  <Boxes className="h-5 w-5" />
+                </Button>
+              </Tooltip>
+            )}
             {canCreateBin && (
               <Tooltip content={`New ${t.bin}`} side="bottom">
                 <Button
@@ -358,6 +374,10 @@ export function BinListPage() {
           )}
           </Crossfade>
         </>
+      )}
+
+      {activeLocationId && (
+        <BulkCreateBinsDialog open={bulkCreateOpen} onOpenChange={setBulkCreateOpen} locationId={activeLocationId} />
       )}
 
       <BinListDialogs

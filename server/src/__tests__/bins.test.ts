@@ -83,7 +83,7 @@ describe('POST /api/bins', () => {
     expect(res.status).toBe(403);
   });
 
-  it('returns 422 for missing name', async () => {
+  it('creates a bin without a name (display name is optional)', async () => {
     const { token } = await createTestUser(app);
     const location = await createTestLocation(app, token);
 
@@ -92,7 +92,10 @@ describe('POST /api/bins', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ locationId: location.id });
 
-    expect(res.status).toBe(422);
+    expect(res.status).toBe(201);
+    expect(res.body.name).toBe('');
+    expect(res.body.short_code).toMatch(/^[A-Z]{6}$/);
+    expect(res.body.status).toBe('active');
   });
 });
 

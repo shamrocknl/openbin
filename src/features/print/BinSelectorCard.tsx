@@ -4,6 +4,7 @@ import { BinIconBadge } from '@/components/ui/bin-icon-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { binLabel } from '@/lib/binLabel';
 import { resolveColor } from '@/lib/colorPalette';
 import { resolveIcon } from '@/lib/iconMap';
 import { useTerminology } from '@/lib/terminology';
@@ -134,7 +135,7 @@ export function BinSelectorCard({
                             onClick={() => toggleBin(bin.id)}
                           >
                             <BinIconBadge icon={BinIcon} colorPreset={colorPreset} selected={checked} />
-                            <span className="text-[15px] text-[var(--text-primary)] truncate">{bin.name}</span>
+                            <span className="text-[15px] text-[var(--text-primary)] truncate">{binLabel(bin)}</span>
                           </button>
                         );
                       })}
