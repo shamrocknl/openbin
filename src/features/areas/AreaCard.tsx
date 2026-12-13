@@ -19,6 +19,7 @@ interface AreaCardProps {
   isAdmin: boolean;
   onNavigate: (areaId: string) => void;
   onRename: (id: string, newName: string) => Promise<void>;
+  onMove?: (id: string, name: string) => void;
   onDelete: (id: string, name: string, binCount: number, descendantAreaCount?: number, descendantBinCount?: number) => void;
 }
 
@@ -31,7 +32,7 @@ interface CreateCardProps {
   onCreate: () => void;
 }
 
-export function AreaCard({ id, name, binCount, descendantBinCount, depth, hasChildren, isAdmin, onNavigate, onRename, onDelete }: AreaCardProps) {
+export function AreaCard({ id, name, binCount, descendantBinCount, depth, hasChildren, isAdmin, onNavigate, onRename, onMove, onDelete }: AreaCardProps) {
   const t = useTerminology();
   const { visible, animating, close, toggle } = usePopover();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -139,6 +140,7 @@ export function AreaCard({ id, name, binCount, descendantBinCount, depth, hasChi
             triggerRef={menuRef}
             onClose={close}
             onRename={startEdit}
+            onMove={onMove ? () => { close(); onMove(id, name); } : undefined}
             onDelete={() => { close(); onDelete(id, name, binCount, undefined, hasChildren ? descendantBinCount : undefined); }}
           />
         </div>

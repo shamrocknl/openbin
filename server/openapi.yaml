@@ -2646,7 +2646,8 @@ paths:
   /locations/{locationId}/areas/{areaId}:
     put:
       tags: [Areas]
-      summary: Rename an area
+      summary: Rename and/or move an area
+      description: Provide `name` to rename, `parent_id` to move (null moves to the root), or both. Moving into the area itself or one of its descendants, or beyond 10 levels deep, is rejected.
       parameters:
         - name: locationId
           in: path
@@ -2665,10 +2666,18 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateAreaRequest'
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 255
+                parent_id:
+                  type: string
+                  format: uuid
+                  nullable: true
       responses:
         '200':
-          description: Area renamed
+          description: Area updated
           content:
             application/json:
               schema:

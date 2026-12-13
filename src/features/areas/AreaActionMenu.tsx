@@ -1,4 +1,4 @@
-import { Pencil, Trash2 } from 'lucide-react';
+import { FolderInput, Pencil, Trash2 } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialogPortal } from '@/components/ui/dialog';
@@ -10,10 +10,12 @@ interface AreaActionMenuProps {
   triggerRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   onRename: () => void;
+  /** Optional: shows a "Move" entry that changes the parent area. */
+  onMove?: () => void;
   onDelete: () => void;
 }
 
-export function AreaActionMenu({ visible, animating, triggerRef, onClose, onRename, onDelete }: AreaActionMenuProps) {
+export function AreaActionMenu({ visible, animating, triggerRef, onClose, onRename, onMove, onDelete }: AreaActionMenuProps) {
   const dialogPortal = useDialogPortal();
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
@@ -68,6 +70,16 @@ export function AreaActionMenu({ visible, animating, triggerRef, onClose, onRena
         <Pencil className="h-4 w-4" />
         Rename
       </button>
+      {onMove && (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onMove(); }}
+          className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-[14px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+        >
+          <FolderInput className="h-4 w-4" />
+          Move
+        </button>
+      )}
       <div className="my-1 border-t border-[var(--border-flat)]" />
       <button
         type="button"

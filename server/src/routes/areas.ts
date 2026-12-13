@@ -118,28 +118,114 @@ router.post('/:locationId/areas', requireLocationAdmin('locationId'), asyncHandl
   }
 }));
 
-// PUT /api/locations/:locationId/areas/:areaId — rename area (admin only)
+// PUT /api/locations/:locationId/areas/:areaId — rename and/or move area (admin only)
+// Body: { name?: string, parent_id?: string | null }. Omit parent_id to keep the
+// current parent; pass null to move the area to the root.
 router.put('/:locationId/areas/:areaId', requireLocationAdmin('locationId'), asyncHandler(async (req, res) => {
   const { locationId, areaId } = req.params;
   const { name } = req.body;
+  const hasName = name !== undefined;
+  const hasParent = Object.hasOwn(req.body ?? {}, 'parent_id');
 
-  if (!name || typeof name !== 'string' || name.trim().length === 0) {
-    throw new ValidationError('Area name is required');
+  if (!hasName && !hasParent) {
+    throw new ValidationError('Nothing to update: provide name and/or parent_id');
   }
-  if (name.trim().length > 255) {
-    throw new ValidationError('Area name must be 255 characters or less');
+  if (hasName) {
+    if (!name || typeof name !== 'string' || name.trim().length === 0) {
+      throw new ValidationError('Area name is required');
+    }
+    if (name.trim().length > 255) {
+      throw new ValidationError('Area name must be 255 characters or less');
+    }
   }
 
-  // Get old name for activity log
-  const oldResult = await query('SELECT name FROM areas WHERE id = $1 AND location_id = $2', [areaId, locationId]);
-  const oldName = oldResult.rows[0]?.name;
+  const currentResult = await query<{ name: string; parent_id: string | null }>(
+    'SELECT name, parent_id FROM areas WHERE id = $1 AND location_id = $2',
+    [areaId, locationId]
+  );
+  const current = currentResult.rows[0];
+  if (!current) {
+    throw new NotFoundError('Area not found');
+  }
+
+  const newName = hasName ? (name as string).trim() : current.name;
+  const rawParent = hasParent ? req.body.parent_id : current.parent_id;
+  if (rawParent !== null && rawParent !== undefined && rawParent !== '' && typeof rawParent !== 'string') {
+    throw new ValidationError('parent_id must be a string or null');
+  }
+  const newParentId: string | null = rawParent ? rawParent : null;
+  const parentChanged = newParentId !== current.parent_id;
+
+  if (parentChanged && newParentId) {
+    if (newParentId === areaId) {
+      throw new ValidationError('An area cannot be its own parent');
+    }
+    const parentResult = await query(
+      'SELECT id FROM areas WHERE id = $1 AND location_id = $2',
+      [newParentId, locationId]
+    );
+    if (parentResult.rows.length === 0) {
+      throw new ValidationError('Parent area not found in this location');
+    }
+
+    // Reject moving an area underneath one of its own descendants (would create a cycle)
+    const cycleResult = await query(
+      `WITH RECURSIVE subtree AS (
+        SELECT id FROM areas WHERE id = $1
+        UNION ALL
+        SELECT c.id FROM areas c JOIN subtree s ON c.parent_id = s.id
+      )
+      SELECT id FROM subtree WHERE id = $2`,
+      [areaId, newParentId]
+    );
+    if (cycleResult.rows.length > 0) {
+      throw new ValidationError('An area cannot be moved into one of its own sub-areas');
+    }
+
+    // Enforce max nesting depth (10 levels): depth of new parent + height of moved subtree
+    const parentDepthResult = await query<{ depth: number }>(
+      `WITH RECURSIVE ancestors AS (
+        SELECT id, parent_id, 1 AS depth FROM areas WHERE id = $1
+        UNION ALL
+        SELECT a.id, a.parent_id, anc.depth + 1 FROM areas a JOIN ancestors anc ON a.id = anc.parent_id
+      )
+      SELECT MAX(depth) AS depth FROM ancestors`,
+      [newParentId]
+    );
+    const subtreeHeightResult = await query<{ height: number }>(
+      `WITH RECURSIVE subtree AS (
+        SELECT id, 1 AS height FROM areas WHERE id = $1
+        UNION ALL
+        SELECT c.id, s.height + 1 FROM areas c JOIN subtree s ON c.parent_id = s.id
+      )
+      SELECT MAX(height) AS height FROM subtree`,
+      [areaId]
+    );
+    const parentDepth = Number(parentDepthResult.rows[0]?.depth ?? 0);
+    const subtreeHeight = Number(subtreeHeightResult.rows[0]?.height ?? 1);
+    if (parentDepth + subtreeHeight > 10) {
+      throw new ValidationError('Area hierarchy too deep (max 10 levels)');
+    }
+  }
+
+  // Duplicate sibling name check at the destination (SQLite treats NULL parents as distinct)
+  if (parentChanged || newName !== current.name) {
+    const dupQuery = newParentId
+      ? 'SELECT id FROM areas WHERE location_id = $1 AND name = $2 AND parent_id = $3 AND id <> $4'
+      : 'SELECT id FROM areas WHERE location_id = $1 AND name = $2 AND parent_id IS NULL AND id <> $3';
+    const dupParams = newParentId ? [locationId, newName, newParentId, areaId] : [locationId, newName, areaId];
+    const dupResult = await query(dupQuery, dupParams);
+    if (dupResult.rows.length > 0) {
+      throw new ConflictError('An area with this name already exists');
+    }
+  }
 
   try {
     const result = await query(
-      `UPDATE areas SET name = $1, updated_at = ${d.now()}
-       WHERE id = $2 AND location_id = $3
+      `UPDATE areas SET name = $1, parent_id = $2, updated_at = ${d.now()}
+       WHERE id = $3 AND location_id = $4
        RETURNING id, location_id, name, parent_id, created_by, created_at, updated_at`,
-      [name.trim(), areaId, locationId]
+      [newName, newParentId, areaId, locationId]
     );
 
     if (result.rows.length === 0) {
@@ -148,14 +234,17 @@ router.put('/:locationId/areas/:areaId', requireLocationAdmin('locationId'), asy
 
     const area = result.rows[0];
 
-    if (oldName && oldName !== name.trim()) {
+    const changes: Record<string, { old: unknown; new: unknown }> = {};
+    if (newName !== current.name) changes.name = { old: current.name, new: newName };
+    if (parentChanged) changes.parent_id = { old: current.parent_id, new: newParentId };
+    if (Object.keys(changes).length > 0) {
       logRouteActivity(req, {
         locationId,
         action: 'update',
         entityType: 'area',
         entityId: areaId,
         entityName: area.name,
-        changes: { name: { old: oldName, new: name.trim() } },
+        changes,
       });
     }
 

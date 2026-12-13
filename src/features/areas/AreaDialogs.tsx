@@ -8,7 +8,7 @@ import { ApiError } from '@/lib/api';
 import { useTerminology } from '@/lib/terminology';
 import { cn, inputBase } from '@/lib/utils';
 import type { Area } from '@/types';
-import { buildAreaTree, createArea, deleteArea, flattenAreaTree } from './useAreas';
+import { buildAreaTree, createArea, deleteArea, flattenAreaTree, moveArea } from './useAreas';
 
 /* ------------------------------------------------------------------ */
 /*  Create Area Dialog                                                 */
@@ -184,6 +184,112 @@ export function DeleteAreaDialog({ target, onOpenChange, locationId }: DeleteAre
             {deletingArea ? 'Deleting...' : 'Delete'}
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Move Area Dialog                                                   */
+/* ------------------------------------------------------------------ */
+
+interface MoveAreaDialogProps {
+  target: { id: string; name: string } | null;
+  onOpenChange: (open: boolean) => void;
+  locationId: string | null;
+  areas: Area[];
+}
+
+/** Ids of `areaId` and every area beneath it — these can't become its new parent. */
+export function collectSubtreeIds(areaId: string, areas: Area[]): Set<string> {
+  const ids = new Set<string>([areaId]);
+  let added = true;
+  while (added) {
+    added = false;
+    for (const a of areas) {
+      if (a.parent_id && ids.has(a.parent_id) && !ids.has(a.id)) {
+        ids.add(a.id);
+        added = true;
+      }
+    }
+  }
+  return ids;
+}
+
+export function MoveAreaDialog({ target, onOpenChange, locationId, areas }: MoveAreaDialogProps) {
+  const t = useTerminology();
+  const { showToast } = useToast();
+  const [parentId, setParentId] = useState<string | null>(null);
+  const [moving, setMoving] = useState(false);
+
+  const currentParentId = target ? (areas.find((a) => a.id === target.id)?.parent_id ?? null) : null;
+
+  // Reset the selection to the current parent whenever a new target opens
+  const [lastTargetId, setLastTargetId] = useState<string | null>(null);
+  if ((target?.id ?? null) !== lastTargetId) {
+    setLastTargetId(target?.id ?? null);
+    setParentId(currentParentId);
+  }
+
+  const options = useMemo(() => {
+    if (!target) return [];
+    const excluded = collectSubtreeIds(target.id, areas);
+    return flattenAreaTree(buildAreaTree(areas)).filter((a) => !excluded.has(a.id));
+  }, [target, areas]);
+
+  async function handleMove(e: React.FormEvent) {
+    e.preventDefault();
+    if (!target || !locationId) return;
+    setMoving(true);
+    try {
+      await moveArea(locationId, target.id, parentId);
+      showToast({ message: `Moved "${target.name}"`, variant: 'success' });
+      onOpenChange(false);
+    } catch (err) {
+      const message = err instanceof ApiError
+        ? (err.status === 409 ? `An ${t.area} with this name already exists there` : err.message)
+        : 'Something went wrong';
+      showToast({ message, variant: 'error' });
+    } finally {
+      setMoving(false);
+    }
+  }
+
+  return (
+    <Dialog open={!!target} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{`Move ${t.area}`}</DialogTitle>
+          <DialogDescription>
+            {target ? `Choose a new parent for "${target.name}". Its sub-${t.areas} and ${t.bins} move with it.` : ''}
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleMove} className="space-y-5">
+          <div className="space-y-2">
+            <Label className="text-[13px]">{`Parent ${t.Area}`}</Label>
+            <select
+              value={parentId ?? ''}
+              onChange={(e) => setParentId(e.target.value || null)}
+              className={cn(inputBase, 'h-10 focus-visible:ring-2 focus-visible:ring-[var(--accent)]')}
+              aria-label={`Parent ${t.area}`}
+            >
+              <option value="">No parent (root {t.area})</option>
+              {options.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {'  '.repeat(a.depth)}{a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={moving || parentId === currentParentId}>
+              {moving ? 'Moving...' : 'Move'}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
