@@ -28,7 +28,7 @@ import { usePermissions } from '@/lib/usePermissions';
 import { usePlan } from '@/lib/usePlan';
 import { cn, getErrorMessage } from '@/lib/utils';
 import { AreaCard, CreateAreaCard, UnassignedAreaCard } from './AreaCard';
-import { CreateAreaDialog, DeleteAreaDialog } from './AreaDialogs';
+import { CreateAreaDialog, DeleteAreaDialog, MoveAreaDialog } from './AreaDialogs';
 import { LocationSettingsMenu } from './LocationSettingsMenu';
 import { LocationTabs } from './LocationTabs';
 import { type AreaTreeNode, flattenAreaTree, updateArea, useAreaList } from './useAreas';
@@ -63,6 +63,9 @@ export function AreasPage() {
 
   // Delete area state
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string; binCount: number; descendantAreaCount?: number; descendantBinCount?: number } | null>(null);
+
+  // Move area state
+  const [moveTarget, setMoveTarget] = useState<{ id: string; name: string } | null>(null);
 
   // Leave confirmation state
   const [leaveLocationId, setLeaveLocationId] = useState<string | null>(null);
@@ -308,6 +311,7 @@ export function AreasPage() {
                       isAdmin={isAdmin}
                       onNavigate={handleAreaClick}
                       onRename={handleRenameArea}
+                      onMove={(id, name) => setMoveTarget({ id, name })}
                       onDelete={handleDeleteAreaRequest}
                     />
                   </div>
@@ -330,6 +334,7 @@ export function AreasPage() {
 
       {/* Area Dialogs */}
       <CreateAreaDialog open={createAreaOpen} onOpenChange={setCreateAreaOpen} locationId={activeLocationId} areas={areas} />
+      <MoveAreaDialog target={moveTarget} onOpenChange={(open) => !open && setMoveTarget(null)} locationId={activeLocationId} areas={areas} />
       <DeleteAreaDialog target={deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)} locationId={activeLocationId} />
 
       {/* Location Dialogs */}

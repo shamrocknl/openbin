@@ -135,6 +135,15 @@ export async function updateArea(locationId: string, areaId: string, name: strin
   notifyBinsChanged();
 }
 
+export async function moveArea(locationId: string, areaId: string, parentId: string | null): Promise<void> {
+  await apiFetch(`/api/locations/${encodeURIComponent(locationId)}/areas/${encodeURIComponent(areaId)}`, {
+    method: 'PUT',
+    body: { parent_id: parentId },
+  });
+  notifyAreasChanged();
+  notifyBinsChanged();
+}
+
 export async function deleteArea(locationId: string, areaId: string): Promise<void> {
   await apiFetch(`/api/locations/${encodeURIComponent(locationId)}/areas/${encodeURIComponent(areaId)}`, {
     method: 'DELETE',
