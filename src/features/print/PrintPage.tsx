@@ -1,5 +1,5 @@
 import './print.css';
-import { List, Tag, Type } from 'lucide-react';
+import { List, Printer, Tag, Type } from 'lucide-react';
 import { useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { OptionGroup } from '@/components/ui/option-group';
@@ -17,6 +17,7 @@ import { NameCardOptionsCard } from './NameCardOptionsCard';
 import { NameSheet } from './NameSheet';
 import { PreviewPanel } from './PreviewPanel';
 import { QrStyleCard } from './QrStyleCard';
+import { ThermalPrintCard } from './ThermalPrintCard';
 import { usePrintPageActions } from './usePrintPageActions';
 
 export function PrintPage() {
@@ -116,6 +117,7 @@ export function PrintPage() {
                 { key: 'labels', label: 'Labels', icon: Tag },
                 { key: 'names', label: 'Names', icon: Type },
                 { key: 'items', label: 'Item List', icon: List },
+                { key: 'thermal', label: 'Thermal', icon: Printer },
               ]}
               value={printMode}
               onChange={handlePrintModeChange}
@@ -135,6 +137,8 @@ export function PrintPage() {
               onExpandedChange={ui.setBinsExpanded}
             />
           </div>
+
+          {printMode === 'thermal' && <ThermalPrintCard bins={selection.selectedBins} />}
 
           {(printMode === 'labels' || printMode === 'names') && (
             <LabelFormatCard
@@ -186,6 +190,7 @@ export function PrintPage() {
         </div>
 
         {/* Right column — preview (sticky on desktop) */}
+        {printMode !== 'thermal' && (
         <div className="lg:sticky lg:top-6 flex flex-col gap-4">
           <PreviewPanel
             selectedBins={selection.selectedBins}
@@ -199,6 +204,7 @@ export function PrintPage() {
             nameSheetProps={nameSheetProps}
           />
         </div>
+        )}
         </div>
       </div>
 

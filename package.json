@@ -19,6 +19,7 @@
     "prepare": "husky"
   },
   "dependencies": {
+    "@mmote/niimbluelib": "0.50.0",
     "clsx": "^2.1.1",
     "html5-qrcode": "^2.3.8",
     "jspdf": "^4.2.0",
