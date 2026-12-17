@@ -59,6 +59,13 @@ describe('encodeJob', () => {
 });
 
 describe('buildJob', () => {
+  it('prints portrait labels as they are, without rotating', () => {
+    const portrait = bm(2, ['#.', '..', '..', '..']);
+    const out = Array.from(buildJob([{ bitmap: portrait, copies: 1 }]));
+    // 2 dots across -> 1 byte per line, 4 lines
+    expect(out[CMD.reset.length + CMD.dotTab.length + 1 + CMD.bytesPerLine.length]).toBe(1);
+    expect(out.filter((b) => b === 0x16).length).toBeGreaterThanOrEqual(4);
+  });
   it('rotates landscape labels and repeats copies', () => {
     const landscape = bm(4, ['#...', '....']);
     const once = buildJob([{ bitmap: landscape, copies: 1 }]);
