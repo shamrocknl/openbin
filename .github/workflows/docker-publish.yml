@@ -14,6 +14,8 @@ env:
 jobs:
   build-selfhosted:
     runs-on: ubuntu-latest
+    # Fail fast instead of hanging for GitHub's 6 hour default.
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
@@ -21,7 +23,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
       - name: Compute version
@@ -63,7 +64,7 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
