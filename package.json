@@ -50,7 +50,7 @@
     "lint-staged": "^16.4.0",
     "tailwindcss": "^4.1.18",
     "typescript": "^5.9.3",
-    "vite": "^6.4.1",
+    "vite": "^6.4.6",
     "vite-plugin-pwa": "^1.2.0",
     "vitest": "^4.0.18"
   },

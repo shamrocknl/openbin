@@ -43,6 +43,7 @@ import { binSharesRoutes } from './routes/binShares.js';
 import binsRoutes from './routes/bins/index.js';
 import binUsageRoutes from './routes/binUsage.js';
 import customFieldsRoutes from './routes/customFields.js';
+import { dymoPrintRoutes } from './routes/dymoPrint.js';
 import exportRoutes from './routes/export/index.js';
 import { internalRoutes } from './routes/internal.js';
 import itemCheckoutsRoutes, { locationCheckoutsRouter as locationCheckoutsRoutes } from './routes/itemCheckouts.js';
@@ -232,6 +233,7 @@ export function createApp(opts?: { mountEeRoutes?: (app: express.Express) => voi
   }
   app.use('/api/tag-colors', tagColorsRoutes);
   app.use('/api/print-settings', printSettingsRoutes);
+  app.use('/api/print/dymo', dymoPrintRoutes);
   app.use('/api/user-preferences', userPreferencesRoutes);
   app.use('/api/saved-views', savedViewsRoutes);
   app.use('/api/scan-history', scanHistoryRoutes);

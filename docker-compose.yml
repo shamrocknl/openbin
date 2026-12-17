@@ -11,6 +11,14 @@ services:
       PHOTO_STORAGE_PATH: /data/photos
     volumes:
       - api_data:/data
+    # Dymo LabelWriter on USB: uncomment the lines below so the container can see the printer,
+    # then pick `device:/dev/usb/lp0` in the app (Print > Dymo). `group_add` takes the numeric
+    # gid of the `lp` group (`getent group lp`). A print server on the network needs none of this:
+    # just pick `tcp:host:9100` in the app. DYMO_PRINTER in .env is optional and locks the choice.
+    # devices:
+    #   - /dev/usb/lp0:/dev/usb/lp0
+    # group_add:
+    #   - "7"
 
 volumes:
   api_data:

@@ -52,7 +52,7 @@ export interface LabelOptions {
   showColorSwatch: boolean;
 }
 
-export type PrintMode = 'labels' | 'names' | 'items' | 'thermal';
+export type PrintMode = 'labels' | 'names' | 'items' | 'thermal' | 'dymo';
 
 export interface ItemListOptions {
   // Header
