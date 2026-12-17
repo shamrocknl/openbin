@@ -24,7 +24,19 @@ export const DYMO_LABEL_SIZES: DymoLabelSize[] = [
   { key: '30321', name: 'Large address (30321)', lengthMm: 89, widthMm: 36 },
 ];
 
-export function dymoCanvasSize(lengthMm: number, widthMm: number): { width: number; height: number } {
+export type DymoOrientation = 'landscape' | 'portrait';
+
+/**
+ * Image size as the label is read. Landscape runs the long side left to right;
+ * portrait stands the label up, so the short side is horizontal and the QR sits above the text.
+ */
+export function dymoCanvasSize(
+  lengthMm: number,
+  widthMm: number,
+  orientation: DymoOrientation = 'landscape',
+): { width: number; height: number } {
   const w = Math.min(Math.max(widthMm, 8), DYMO_MAX_HEAD_MM);
-  return { width: Math.max(8, mmToPx(lengthMm, DYMO_DPI)), height: Math.max(8, mmToPx(w, DYMO_DPI)) };
+  const long = Math.max(8, mmToPx(lengthMm, DYMO_DPI));
+  const short = Math.max(8, mmToPx(w, DYMO_DPI));
+  return orientation === 'portrait' ? { width: short, height: long } : { width: long, height: short };
 }

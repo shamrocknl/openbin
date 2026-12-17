@@ -10,6 +10,10 @@ describe('dymoCanvasSize', () => {
     expect(s).toMatchObject({ lengthMm: 70, widthMm: 54 });
     expect(dymoCanvasSize(70, 54)).toEqual({ width: 827, height: 638 });
   });
+  it('stands the label up in portrait', () => {
+    expect(dymoCanvasSize(70, 54, 'portrait')).toEqual({ width: 638, height: 827 });
+    expect(dymoCanvasSize(70, 54, 'landscape')).toEqual({ width: 827, height: 638 });
+  });
   it('never exceeds the 672-dot print head', () => {
     expect(dymoCanvasSize(100, 90).height).toBeLessThanOrEqual(672);
     for (const s of DYMO_LABEL_SIZES) {

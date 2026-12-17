@@ -13,6 +13,7 @@ import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import type { Bin } from '@/types';
 import { CopiesStepper } from './CopiesStepper';
+import type { DymoOrientation } from './dymoPresets';
 import { DYMO_DPI, DYMO_LABEL_SIZES, dymoCanvasSize } from './dymoPresets';
 import type { ThermalLabelOptions } from './renderThermalLabel';
 import { canvasToPngBlob, renderThermalLabel } from './renderThermalLabel';
@@ -21,12 +22,14 @@ const STORAGE_KEY = 'openbin-dymo-print';
 
 interface DymoSettings {
   sizeKey: string;
+  orientation: DymoOrientation;
   options: ThermalLabelOptions;
   copies: number;
 }
 
 const DEFAULTS: DymoSettings = {
   sizeKey: '30336',
+  orientation: 'landscape',
   options: { showQrCode: true, showName: true, showCode: false },
   copies: 1,
 };
@@ -108,7 +111,10 @@ export function DymoPrintCard({ bins }: { bins: Bin[] }) {
   }
 
   const size = DYMO_LABEL_SIZES.find((s) => s.key === settings.sizeKey) ?? DYMO_LABEL_SIZES[1];
-  const canvasSize = useMemo(() => dymoCanvasSize(size.lengthMm, size.widthMm), [size]);
+  const canvasSize = useMemo(
+    () => dymoCanvasSize(size.lengthMm, size.widthMm, settings.orientation),
+    [size, settings.orientation],
+  );
   const first = bins[0];
   const { showQrCode, showName, showCode } = settings.options;
 
@@ -287,6 +293,15 @@ export function DymoPrintCard({ bins }: { bins: Bin[] }) {
               options={DYMO_LABEL_SIZES.map((s) => ({ value: s.key, label: `${s.name} · ${s.lengthMm} × ${s.widthMm} mm` }))}
               onChange={(v) => update('sizeKey', v)}
               ariaLabel="Dymo label type"
+            />
+            <OptionGroup
+              options={[
+                { key: 'landscape', label: 'Landscape' },
+                { key: 'portrait', label: 'Portrait (QR on top)' },
+              ]}
+              value={settings.orientation}
+              onChange={(v) => update('orientation', v)}
+              size="sm"
             />
             <p className="text-[12px] text-[var(--text-tertiary)]">
               Rendered at {DYMO_DPI} dpi ({canvasSize.width} × {canvasSize.height} px).
