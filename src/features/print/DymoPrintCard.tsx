@@ -1,13 +1,16 @@
-import { Download, Printer } from 'lucide-react';
+import { Download, Printer, Usb } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { OptionGroup } from '@/components/ui/option-group';
 import { Select } from '@/components/ui/select';
 import { useToast } from '@/components/ui/toast';
 import { useActiveLocation } from '@/features/locations/useLocations';
 import { apiFetch } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import type { Bin } from '@/types';
 import { CopiesStepper } from './CopiesStepper';
 import { DYMO_DPI, DYMO_LABEL_SIZES, dymoCanvasSize } from './dymoPresets';
@@ -46,18 +49,50 @@ async function canvasToBase64(canvas: HTMLCanvasElement): Promise<string> {
   return btoa(bin);
 }
 
+interface DymoStatus {
+  enabled: boolean;
+  printer: string;
+  locked: boolean;
+}
+
+type ConnType = 'usb' | 'network';
+
+const DEFAULT_USB = '/dev/usb/lp0';
+
+function parsePrinter(value: string): { type: ConnType; path: string; host: string; port: string } {
+  if (value.startsWith('tcp:')) {
+    const [host, port] = value.slice(4).split(':');
+    return { type: 'network', path: DEFAULT_USB, host: host ?? '', port: port ?? '9100' };
+  }
+  return { type: 'usb', path: value.replace(/^device:/, '') || DEFAULT_USB, host: '', port: '9100' };
+}
+
+function buildPrinter(c: { type: ConnType; path: string; host: string; port: string }): string {
+  if (c.type === 'usb') return `device:${c.path.trim()}`;
+  const port = c.port.trim();
+  return `tcp:${c.host.trim()}${port && port !== '9100' ? `:${port}` : ''}`;
+}
+
 export function DymoPrintCard({ bins }: { bins: Bin[] }) {
   const { showToast } = useToast();
   const location = useActiveLocation();
   const [settings, setSettings] = useState<DymoSettings>(loadSettings);
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState<'print' | 'png' | null>(null);
+  const { user } = useAuth();
+  const [status, setStatus] = useState<DymoStatus | null>(null);
+  const [conn, setConn] = useState(() => parsePrinter(''));
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState<'print' | 'png' | 'save' | 'test' | null>(null);
+  const enabled = status === null ? null : status.enabled;
   const previewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    apiFetch<{ enabled: boolean }>('/api/print/dymo/status')
-      .then((r) => setEnabled(r.enabled))
-      .catch(() => setEnabled(false));
+    apiFetch<DymoStatus>('/api/print/dymo/status')
+      .then((r) => {
+        setStatus(r);
+        setConn(parsePrinter(r.printer));
+        setEditing(!r.enabled);
+      })
+      .catch(() => setStatus({ enabled: false, printer: '', locked: false }));
   }, []);
 
   useEffect(() => {
@@ -98,6 +133,37 @@ export function DymoPrintCard({ bins }: { bins: Bin[] }) {
       cancelled = true;
     };
   }, [first, canvasSize.width, canvasSize.height, showQrCode, showName, showCode]);
+
+  const canConfigure = !!user?.isAdmin && !status?.locked;
+  const draft = buildPrinter(conn);
+  const draftValid = conn.type === 'usb' ? conn.path.trim().startsWith('/') : conn.host.trim().length > 0;
+
+  async function handleTest() {
+    setBusy('test');
+    try {
+      await apiFetch('/api/print/dymo/test', { method: 'POST', body: { printer: draft } });
+      showToast({ message: 'Printer is reachable', variant: 'success' });
+    } catch (err) {
+      showToast({ message: err instanceof Error ? err.message : 'Could not reach the printer', variant: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleSave() {
+    setBusy('save');
+    try {
+      const r = await apiFetch<{ printer: string }>('/api/print/dymo/config', { method: 'PUT', body: { printer: draft } });
+      setStatus({ enabled: true, printer: r.printer, locked: false });
+      setConn(parsePrinter(r.printer));
+      setEditing(false);
+      showToast({ message: 'Printer saved', variant: 'success' });
+    } catch (err) {
+      showToast({ message: err instanceof Error ? err.message : 'Could not save', variant: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function handlePrint() {
     if (!location || bins.length === 0) return;
@@ -155,6 +221,66 @@ export function DymoPrintCard({ bins }: { bins: Bin[] }) {
 
         <div className="space-y-4">
           <div className="px-1 space-y-2">
+            <span className="text-[12px] text-[var(--text-secondary)] font-medium block">Printer connection</span>
+            {status && !editing ? (
+              <div className="flex items-center gap-2">
+                <Usb className="h-4 w-4 text-[var(--text-tertiary)] shrink-0" />
+                <span className="text-[14px] text-[var(--text-primary)] break-all flex-1">
+                  {status.printer || 'Not set up'}
+                  {status.locked && <span className="text-[var(--text-tertiary)]"> (set by DYMO_PRINTER)</span>}
+                </span>
+                {canConfigure && (
+                  <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                    Change
+                  </Button>
+                )}
+              </div>
+            ) : canConfigure ? (
+              <div className="space-y-2">
+                <OptionGroup
+                  options={[
+                    { key: 'usb', label: 'USB on the server' },
+                    { key: 'network', label: 'Print server' },
+                  ]}
+                  value={conn.type}
+                  onChange={(v) => setConn({ ...conn, type: v })}
+                  size="sm"
+                />
+                {conn.type === 'usb' ? (
+                  <label htmlFor="dymo-path" className="text-[12px] text-[var(--text-secondary)] block">
+                    Device path
+                    <Input id="dymo-path" value={conn.path} onChange={(e) => setConn({ ...conn, path: e.target.value })} placeholder={DEFAULT_USB} />
+                  </label>
+                ) : (
+                  <div className="grid grid-cols-[1fr_6rem] gap-2">
+                    <label htmlFor="dymo-host" className="text-[12px] text-[var(--text-secondary)]">
+                      Host
+                      <Input id="dymo-host" value={conn.host} onChange={(e) => setConn({ ...conn, host: e.target.value })} placeholder="printserver.local" />
+                    </label>
+                    <label htmlFor="dymo-port" className="text-[12px] text-[var(--text-secondary)]">
+                      Port
+                      <Input id="dymo-port" inputMode="numeric" value={conn.port} onChange={(e) => setConn({ ...conn, port: e.target.value })} placeholder="9100" />
+                    </label>
+                  </div>
+                )}
+                <p className="text-[12px] text-[var(--text-tertiary)]">
+                  {conn.type === 'usb'
+                    ? 'The printer must be passed into the OpenBin container (see docker-compose.yml).'
+                    : 'A raw print port, for example p910nd on a Raspberry Pi.'}
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" className="flex-1" onClick={handleTest} disabled={!draftValid || busy !== null}>
+                    {busy === 'test' ? 'Testing…' : 'Test connection'}
+                  </Button>
+                  <Button className="flex-1" onClick={handleSave} disabled={!draftValid || busy !== null}>
+                    {busy === 'save' ? 'Saving…' : 'Save'}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="px-1 space-y-2">
             <span className="text-[12px] text-[var(--text-secondary)] font-medium block">Label type</span>
             <Select
               value={size.key}
@@ -197,7 +323,9 @@ export function DymoPrintCard({ bins }: { bins: Bin[] }) {
           <div className="px-1 space-y-2">
             {enabled === false ? (
               <p className="text-[13px] text-[var(--text-secondary)]">
-                Direct printing isn't set up on this server. Set <code>DYMO_PRINTER</code> (for example <code>device:/dev/usb/lp0</code> or <code>tcp:printserver:9100</code>) and restart, or download the label images.
+                {canConfigure
+                  ? 'Choose the printer above to turn on direct printing, or download the label images.'
+                  : 'Direct printing isn’t set up yet. Ask an admin to choose the printer, or download the label images.'}
               </p>
             ) : (
               <Button className="w-full" onClick={handlePrint} disabled={count === 0 || busy !== null || !enabled || !location}>

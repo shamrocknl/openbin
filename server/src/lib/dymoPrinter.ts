@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import net from 'node:net';
 import sharp from 'sharp';
+import { query } from '../db.js';
 import { config } from './config.js';
 import { type Bitmap1, DPI, encodeJob, HEAD_DOTS, rotate90 } from './dymoProtocol.js';
 
@@ -25,8 +26,53 @@ export function parseDymoTarget(raw: string | null | undefined): DymoTarget | nu
   return null;
 }
 
-export function getDymoTarget(): DymoTarget | null {
-  return parseDymoTarget(config.dymoPrinter);
+/** Canonical string form, as stored and shown in the UI. */
+export function formatDymoTarget(t: DymoTarget): string {
+  return t.kind === 'device' ? `device:${t.path}` : `tcp:${t.host}:${t.port}`;
+}
+
+export interface DymoSetting {
+  /** Active value; empty when printing is not configured. */
+  value: string;
+  /** True when DYMO_PRINTER is set, which wins over the saved setting. */
+  locked: boolean;
+}
+
+/** Active printer setting. The DYMO_PRINTER env var wins over the runtime setting. */
+export async function getDymoSetting(): Promise<DymoSetting> {
+  if (config.dymoPrinter) return { value: config.dymoPrinter, locked: true };
+  const r = await query<{ value: string }>("SELECT value FROM settings WHERE key = 'dymo_printer'");
+  return { value: r.rows[0]?.value ?? '', locked: false };
+}
+
+export async function saveDymoSetting(value: string): Promise<void> {
+  if (!value) {
+    await query("DELETE FROM settings WHERE key = 'dymo_printer'");
+    return;
+  }
+  await query(
+    "INSERT INTO settings (key, value) VALUES ('dymo_printer', $1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    [value],
+  );
+}
+
+export async function getDymoTarget(): Promise<DymoTarget | null> {
+  return parseDymoTarget((await getDymoSetting()).value);
+}
+
+/** Check that the printer can be reached without sending any print data. */
+export function testTarget(target: DymoTarget, timeoutMs = 4000): Promise<void> {
+  if (target.kind === 'device') {
+    return new Promise((resolve, reject) => {
+      fs.access(target.path, fs.constants.W_OK, (err) => (err ? reject(err) : resolve()));
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection({ host: target.host, port: target.port });
+    socket.setTimeout(timeoutMs, () => socket.destroy(new Error('Connection timed out')));
+    socket.once('error', reject);
+    socket.once('connect', () => socket.end(() => resolve()));
+  });
 }
 
 /** Decode a PNG into a black/white bitmap (dark pixels become ink; transparency is white). */

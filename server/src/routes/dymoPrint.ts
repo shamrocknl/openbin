@@ -1,25 +1,74 @@
 import { Router } from 'express';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { buildJob, getDymoTarget, pngToBitmap, sendToTarget } from '../lib/dymoPrinter.js';
+import {
+  buildJob,
+  formatDymoTarget,
+  getDymoSetting,
+  getDymoTarget,
+  parseDymoTarget,
+  pngToBitmap,
+  saveDymoSetting,
+  sendToTarget,
+  testTarget,
+} from '../lib/dymoPrinter.js';
 import type { Bitmap1 } from '../lib/dymoProtocol.js';
-import { HttpError, ValidationError } from '../lib/httpErrors.js';
+import { ForbiddenError, HttpError, ValidationError } from '../lib/httpErrors.js';
 import { authenticate } from '../middleware/auth.js';
 import { requireLocationMemberOrAbove } from '../middleware/locationAccess.js';
+import { requireAdmin } from '../middleware/requireAdmin.js';
 
 const router = Router();
 
 const MAX_LABELS = 100;
 const MAX_COPIES = 20;
 
-/** Tells the client whether to offer the Dymo option at all. */
-router.get('/status', authenticate, (_req, res) => {
-  const target = getDymoTarget();
-  res.json({ enabled: target !== null, kind: target?.kind ?? null });
-});
+/** Tells the client whether to offer printing, and which printer is set. */
+router.get('/status', authenticate, asyncHandler(async (_req, res) => {
+  const setting = await getDymoSetting();
+  const target = parseDymoTarget(setting.value);
+  res.json({
+    enabled: target !== null,
+    kind: target?.kind ?? null,
+    printer: setting.value,
+    locked: setting.locked,
+  });
+}));
+
+// PUT /api/print/dymo/config — admin picks the printer in the UI ('' clears it)
+router.put('/config', authenticate, requireAdmin, asyncHandler(async (req, res) => {
+  if ((await getDymoSetting()).locked) {
+    throw new ForbiddenError('The printer is locked by the DYMO_PRINTER environment variable');
+  }
+  const raw = typeof req.body?.printer === 'string' ? req.body.printer.trim() : '';
+  if (raw === '') {
+    await saveDymoSetting('');
+    res.json({ printer: '' });
+    return;
+  }
+  const target = parseDymoTarget(raw);
+  if (!target) throw new ValidationError('Use device:/dev/usb/lp0 or tcp:host[:port]');
+  const printer = formatDymoTarget(target);
+  await saveDymoSetting(printer);
+  res.json({ printer });
+}));
+
+// POST /api/print/dymo/test — checks the printer is reachable; prints nothing
+router.post('/test', authenticate, requireAdmin, asyncHandler(async (req, res) => {
+  const raw = typeof req.body?.printer === 'string' ? req.body.printer.trim() : '';
+  const target = raw ? parseDymoTarget(raw) : await getDymoTarget();
+  if (!target) throw new ValidationError('Use device:/dev/usb/lp0 or tcp:host[:port]');
+  try {
+    await testTarget(target);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'unknown error';
+    throw new HttpError(502, 'PRINTER_UNAVAILABLE', `Could not reach the printer: ${msg}`);
+  }
+  res.json({ ok: true });
+}));
 
 router.post('/', authenticate, requireLocationMemberOrAbove(), asyncHandler(async (req, res) => {
-  const target = getDymoTarget();
-  if (!target) throw new HttpError(404, 'NOT_CONFIGURED', 'Direct Dymo printing is not configured (set DYMO_PRINTER)');
+  const target = await getDymoTarget();
+  if (!target) throw new HttpError(404, 'NOT_CONFIGURED', 'Direct Dymo printing is not set up. An admin can pick the printer on the Print page');
 
   const { locationId, labels } = req.body ?? {};
   if (typeof locationId !== 'string') throw new ValidationError('locationId is required');
