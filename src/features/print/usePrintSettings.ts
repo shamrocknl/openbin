@@ -52,7 +52,7 @@ export interface LabelOptions {
   showColorSwatch: boolean;
 }
 
-export type PrintMode = 'labels' | 'names' | 'items' | 'thermal' | 'dymo';
+export type PrintMode = 'labels' | 'names' | 'items' | 'dymo';
 
 export interface ItemListOptions {
   // Header
@@ -120,6 +120,9 @@ export interface PrintSettings {
   itemListOptions?: ItemListOptions;
   nameCardOptions?: NameCardOptions;
   copies?: number;
+  /** Dymo tab: roll format and orientation are kept apart from the Labels tab. */
+  dymoFormatKey?: string;
+  dymoOrientation?: 'landscape' | 'portrait';
 }
 
 export const DEFAULT_LABEL_OPTIONS: LabelOptions = {
@@ -150,9 +153,12 @@ export async function savePrintSettings(settings: PrintSettings): Promise<void> 
 }
 
 export function mergeLoadedSettings(data: Partial<PrintSettings>): PrintSettings {
+  // 'thermal' was a print mode that no longer exists
+  const printMode = (data.printMode as string | undefined) === 'thermal' ? 'labels' : data.printMode;
   return {
     ...DEFAULT_PRINT_SETTINGS,
     ...data,
+    printMode: printMode ?? 'labels',
     itemListOptions: { ...DEFAULT_ITEM_LIST_OPTIONS, ...(data.itemListOptions ?? {}) },
     nameCardOptions: { ...DEFAULT_NAME_CARD_OPTIONS, ...(data.nameCardOptions ?? {}) },
   };
@@ -260,6 +266,14 @@ export function usePrintSettings() {
     update({ nameCardOptions });
   }
 
+  function updateDymoFormatKey(dymoFormatKey: string) {
+    update({ dymoFormatKey });
+  }
+
+  function updateDymoOrientation(dymoOrientation: 'landscape' | 'portrait' | undefined) {
+    update({ dymoOrientation });
+  }
+
   function updateCopies(copies: number) {
     update({ copies: Math.max(1, Math.min(10, copies)) });
   }
@@ -278,6 +292,8 @@ export function usePrintSettings() {
     updatePrintMode,
     updateItemListOptions,
     updateNameCardOptions,
+    updateDymoFormatKey,
+    updateDymoOrientation,
     updateCopies,
   };
 }

@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useToast } from '@/components/ui/toast';
 import { useAreaList } from '@/features/areas/useAreas';
 import { useBinList } from '@/features/bins/useBins';
 import { useAuth } from '@/lib/auth';
 import { computeEffectiveFormat } from './computeEffectiveFormat';
+import type { DymoFormatState } from './DymoFormatCard';
+import { DEFAULT_DYMO_FORMAT } from './dymoFormats';
+import { printDymoLabels } from './dymoPrint';
 import { expandBinsByCopies } from './expandBins';
 import type { LabelFormat } from './labelFormats';
 import { applyOrientation, computePageSize, DEFAULT_LABEL_FORMAT, getLabelFormat, getOrientation } from './labelFormats';
 import { inchesToMm, mmToInches } from './pdfUnits';
 import { useBinSelection } from './useBinSelection';
+import { useDymoPrinter } from './useDymoPrinter';
 import type { CustomState, DisplayUnit, ItemListOptions, LabelOptions, NameCardOptions, PrintMode, QrStyleOptions } from './usePrintSettings';
 import { DEFAULT_ITEM_LIST_OPTIONS, DEFAULT_NAME_CARD_OPTIONS, DEFAULT_QR_STYLE, usePrintSettings } from './usePrintSettings';
 
@@ -57,7 +62,7 @@ export function usePrintPageActions() {
   const { bins: allBins, isLoading: binsLoading } = useBinList(undefined, 'name');
   const { activeLocationId } = useAuth();
   const { areas } = useAreaList(activeLocationId);
-  const { settings, isLoading: settingsLoading, updateFormatKey, updateCustomState, updateLabelOptions, updateOrientation, updateDisplayUnit, updateQrStyle, addPreset, removePreset, updatePrintMode: setPrintMode, updateItemListOptions, updateNameCardOptions, updateCopies } = usePrintSettings();
+  const { settings, isLoading: settingsLoading, updateFormatKey, updateCustomState, updateLabelOptions, updateOrientation, updateDisplayUnit, updateQrStyle, addPreset, removePreset, updatePrintMode: setPrintMode, updateItemListOptions, updateNameCardOptions, updateDymoFormatKey, updateDymoOrientation, updateCopies } = usePrintSettings();
   const selection = useBinSelection(allBins);
   const [searchParams] = useSearchParams();
 
@@ -68,6 +73,11 @@ export function usePrintPageActions() {
   const [pdfLoading, setPdfLoading] = useState(false);
   const [itemListOptionsExpanded, setItemListOptionsExpanded] = useState(true);
   const [nameCardOptionsExpanded, setNameCardOptionsExpanded] = useState(true);
+  const [dymoFormatExpanded, setDymoFormatExpanded] = useState(true);
+  const [dymoPrinterExpanded, setDymoPrinterExpanded] = useState<boolean | null>(null);
+  const [dymoPrinting, setDymoPrinting] = useState(false);
+  const { showToast } = useToast();
+  const dymoPrinter = useDymoPrinter();
 
   const { formatKey, customState, labelOptions, presets: savedPresets, qrStyle: savedQrStyle, printMode: savedPrintMode, itemListOptions: savedItemListOptions } = settings;
   const qrStyle = savedQrStyle ?? DEFAULT_QR_STYLE;
@@ -78,7 +88,7 @@ export function usePrintPageActions() {
   const copies = settings.copies ?? 1;
 
   const expandedBins = useMemo(
-    () => (printMode === 'labels' || printMode === 'names')
+    () => (printMode === 'labels' || printMode === 'names' || printMode === 'dymo')
       ? expandBinsByCopies(selection.selectedBins, copies)
       : selection.selectedBins,
     [selection.selectedBins, copies, printMode],
@@ -99,6 +109,28 @@ export function usePrintPageActions() {
   const { baseFormat, orientedBase, labelFormat, iconSize, effectiveOrientation } = computeEffectiveFormat(
     formatKey, settings.orientation, customState, labelOptions.fontScale, savedPresets,
   );
+
+  // Dymo tab: its own roll format and orientation, but the same label options as the Labels tab.
+  const dymoFormatKey = settings.dymoFormatKey ?? DEFAULT_DYMO_FORMAT;
+  const dymoEffective = computeEffectiveFormat(
+    dymoFormatKey, settings.dymoOrientation, { customizing: false, overrides: {} }, labelOptions.fontScale, [],
+  );
+  // Colour backgrounds make no sense on a black-and-white thermal printer.
+  const dymoLabelOptions: LabelOptions = { ...labelOptions, showColorSwatch: false };
+
+  const dymoFormat: DymoFormatState = {
+    formatKey: dymoFormatKey,
+    baseFormat: dymoEffective.baseFormat,
+    effectiveOrientation: dymoEffective.effectiveOrientation,
+    handleFormatChange: (key) => {
+      updateDymoFormatKey(key);
+      updateDymoOrientation(undefined);
+    },
+    toggleOrientation: () => {
+      const next = dymoEffective.effectiveOrientation === 'landscape' ? 'portrait' : 'landscape';
+      updateDymoOrientation(next === getOrientation(dymoEffective.baseFormat) ? undefined : next);
+    },
+  };
 
   function seedOverrides(fmt: LabelFormat): Partial<LabelFormat> {
     const { width, height } = computePageSize(fmt);
@@ -206,17 +238,19 @@ export function usePrintPageActions() {
     handleSavePreset, handleDeletePreset,
   };
 
+  const isDymo = printMode === 'dymo';
+  const sheetOptions = isDymo ? dymoLabelOptions : labelOptions;
   const labelSheetProps = {
     bins: expandedBins,
-    format: labelFormat,
-    labelDirection: labelOptions.labelDirection,
-    showColorSwatch: labelOptions.showColorSwatch,
-    iconSize,
-    showQrCode: labelOptions.showQrCode,
-    showBinName: labelOptions.showBinName,
-    showIcon: labelOptions.showIcon,
-    showBinCode: labelOptions.showBinCode,
-    textAlign: labelOptions.textAlign,
+    format: isDymo ? dymoEffective.labelFormat : labelFormat,
+    labelDirection: sheetOptions.labelDirection,
+    showColorSwatch: sheetOptions.showColorSwatch,
+    iconSize: isDymo ? dymoEffective.iconSize : iconSize,
+    showQrCode: sheetOptions.showQrCode,
+    showBinName: sheetOptions.showBinName,
+    showIcon: sheetOptions.showIcon,
+    showBinCode: sheetOptions.showBinCode,
+    textAlign: sheetOptions.textAlign,
     qrStyle,
   };
 
@@ -252,6 +286,26 @@ export function usePrintPageActions() {
     }
   }
 
+  async function handleDymoPrint() {
+    if (dymoPrinting || selection.selectedBins.length === 0 || !activeLocationId) return;
+    setDymoPrinting(true);
+    try {
+      const printed = await printDymoLabels({
+        bins: selection.selectedBins,
+        format: dymoEffective.labelFormat,
+        labelOptions: dymoLabelOptions,
+        qrStyle,
+        locationId: activeLocationId,
+        copies,
+      });
+      showToast({ message: `Sent ${printed} label${printed === 1 ? '' : 's'} to the Dymo`, variant: 'success' });
+    } catch (err) {
+      showToast({ message: err instanceof Error ? err.message : 'Printing failed', variant: 'error' });
+    } finally {
+      setDymoPrinting(false);
+    }
+  }
+
   return {
     allBins,
     areas,
@@ -274,9 +328,13 @@ export function usePrintPageActions() {
     expandedBins,
     expandedBinCount: expandedBins.length,
     nameSheetProps,
-    ui: { binsExpanded, setBinsExpanded, formatExpanded, setFormatExpanded, optionsExpanded, setOptionsExpanded, qrStyleExpanded, setQrStyleExpanded, itemListOptionsExpanded, setItemListOptionsExpanded, nameCardOptionsExpanded, setNameCardOptionsExpanded },
+    ui: { binsExpanded, setBinsExpanded, formatExpanded, setFormatExpanded, optionsExpanded, setOptionsExpanded, qrStyleExpanded, setQrStyleExpanded, itemListOptionsExpanded, setItemListOptionsExpanded, nameCardOptionsExpanded, setNameCardOptionsExpanded, dymoFormatExpanded, setDymoFormatExpanded, dymoPrinterExpanded, setDymoPrinterExpanded },
     pdfLoading,
     handleDownloadPDF,
     labelSheetProps,
+    dymoFormat,
+    dymoPrinter,
+    dymoPrinting,
+    handleDymoPrint,
   };
 }
