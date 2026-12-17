@@ -20,6 +20,7 @@ export const DYMO_LABEL_SIZES: DymoLabelSize[] = [
   { key: '30334', name: 'Medium multi-purpose (30334)', lengthMm: 57, widthMm: 32 },
   { key: '30332', name: 'Square 25 mm (30332)', lengthMm: 25, widthMm: 25 },
   { key: '30330', name: 'Return address (30330)', lengthMm: 51, widthMm: 19 },
+  { key: '99015', name: 'Multi-purpose (99015)', lengthMm: 70, widthMm: 54 },
   { key: '30321', name: 'Large address (30321)', lengthMm: 89, widthMm: 36 },
 ];
 
