@@ -8,7 +8,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TourLauncher } from '@/features/tour/TourLauncher';
 import { useUserPreferences } from '@/lib/userPreferences';
 import { BinSelectorCard } from './BinSelectorCard';
-import { DymoPrintCard } from './DymoPrintCard';
+import { DymoFormatCard } from './DymoFormatCard';
+import { DymoPrinterCard } from './DymoPrinterCard';
 import { ItemListOptionsCard } from './ItemListOptionsCard';
 import { ItemSheet } from './ItemSheet';
 import { LabelFormatCard } from './LabelFormatCard';
@@ -18,7 +19,6 @@ import { NameCardOptionsCard } from './NameCardOptionsCard';
 import { NameSheet } from './NameSheet';
 import { PreviewPanel } from './PreviewPanel';
 import { QrStyleCard } from './QrStyleCard';
-import { ThermalPrintCard } from './ThermalPrintCard';
 import { usePrintPageActions } from './usePrintPageActions';
 
 export function PrintPage() {
@@ -40,6 +40,7 @@ export function PrintPage() {
     ui,
     pdfLoading, handleDownloadPDF,
     labelSheetProps,
+    dymoFormat, dymoPrinter, dymoPrinting, handleDymoPrint,
   } = usePrintPageActions();
 
   const { preferences, isLoading: prefsLoading, updatePreferences } = useUserPreferences();
@@ -118,7 +119,6 @@ export function PrintPage() {
                 { key: 'labels', label: 'Labels', icon: Tag },
                 { key: 'names', label: 'Names', icon: Type },
                 { key: 'items', label: 'Item List', icon: List },
-                { key: 'thermal', label: 'Thermal', icon: Printer },
                 { key: 'dymo', label: 'Dymo', icon: Printer },
               ]}
               value={printMode}
@@ -140,8 +140,20 @@ export function PrintPage() {
             />
           </div>
 
-          {printMode === 'thermal' && <ThermalPrintCard bins={selection.selectedBins} />}
-          {printMode === 'dymo' && <DymoPrintCard bins={selection.selectedBins} />}
+          {printMode === 'dymo' && (
+            <>
+              <DymoPrinterCard
+                printer={dymoPrinter}
+                expanded={ui.dymoPrinterExpanded ?? (dymoPrinter.status ? !dymoPrinter.status.enabled : false)}
+                onExpandedChange={ui.setDymoPrinterExpanded}
+              />
+              <DymoFormatCard
+                format={dymoFormat}
+                expanded={ui.dymoFormatExpanded}
+                onExpandedChange={ui.setDymoFormatExpanded}
+              />
+            </>
+          )}
 
           {(printMode === 'labels' || printMode === 'names') && (
             <LabelFormatCard
@@ -151,8 +163,9 @@ export function PrintPage() {
             />
           )}
 
-          {printMode === 'labels' && (
+          {(printMode === 'labels' || printMode === 'dymo') && (
             <LabelOptionsCard
+              hideColor={printMode === 'dymo'}
               labelOptions={labelOptions}
               onUpdateOption={handleUpdateLabelOption}
               copies={copies}
@@ -182,7 +195,7 @@ export function PrintPage() {
             />
           )}
 
-          {(printMode === 'labels' || printMode === 'items') && (
+          {(printMode === 'labels' || printMode === 'items' || printMode === 'dymo') && (
             <QrStyleCard
               qrStyle={qrStyle}
               onUpdateStyle={handleUpdateQrStyle}
@@ -193,7 +206,7 @@ export function PrintPage() {
         </div>
 
         {/* Right column — preview (sticky on desktop) */}
-        {printMode !== 'thermal' && printMode !== 'dymo' && (
+        {(
         <div className="lg:sticky lg:top-6 flex flex-col gap-4">
           <PreviewPanel
             selectedBins={selection.selectedBins}
@@ -205,6 +218,9 @@ export function PrintPage() {
             printMode={printMode}
             itemSheetProps={itemSheetProps}
             nameSheetProps={nameSheetProps}
+            dymo={printMode === 'dymo'
+              ? { onPrint: handleDymoPrint, busy: dymoPrinting, enabled: !!dymoPrinter.status?.enabled }
+              : undefined}
           />
         </div>
         )}

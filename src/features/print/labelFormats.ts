@@ -1,6 +1,7 @@
 import { resolveColor } from '@/lib/colorPalette';
 import type { QRColorOptions } from '@/lib/qr';
 import type { Bin } from '@/types';
+import { DYMO_FORMATS } from './dymoFormats';
 import { MONO_CODE_WIDTH_EMS } from './pdfConstants';
 import type { LabelDirection } from './usePrintSettings';
 
@@ -280,7 +281,7 @@ export function filterLabelFormats(query: string): LabelFormat[] {
 }
 
 export function getLabelFormat(key: string, customPresets?: LabelFormat[]): LabelFormat {
-  const all = [...LABEL_FORMATS, ...(customPresets ?? [])];
+  const all = [...LABEL_FORMATS, ...DYMO_FORMATS, ...(customPresets ?? [])];
   return all.find((f) => f.key === key) ?? LABEL_FORMATS[0];
 }
 

@@ -12,6 +12,13 @@ import { computeLabelsPerPage, computePageSize, DEFAULT_LABEL_FORMAT, getLabelFo
 import { NameSheet } from './NameSheet';
 import type { PrintMode } from './usePrintSettings';
 
+export interface DymoPreviewActions {
+  onPrint: () => void;
+  busy: boolean;
+  /** False until an admin has chosen the printer. */
+  enabled: boolean;
+}
+
 interface PreviewPanelProps {
   selectedBins: Bin[];
   expandedBins: Bin[];
@@ -22,9 +29,11 @@ interface PreviewPanelProps {
   printMode: PrintMode;
   itemSheetProps: React.ComponentProps<typeof ItemSheet>;
   nameSheetProps: React.ComponentProps<typeof NameSheet>;
+  /** Set on the Dymo tab: the Print button sends the labels to the Dymo instead of the browser. */
+  dymo?: DymoPreviewActions;
 }
 
-export function PreviewPanel({ selectedBins, expandedBins, expandedBinCount, pdfLoading, onDownloadPDF, labelSheetProps, printMode, itemSheetProps, nameSheetProps }: PreviewPanelProps) {
+export function PreviewPanel({ selectedBins, expandedBins, expandedBinCount, pdfLoading, onDownloadPDF, labelSheetProps, printMode, itemSheetProps, nameSheetProps, dymo }: PreviewPanelProps) {
   const t = useTerminology();
   const hasSelection = selectedBins.length > 0;
   const noun = printMode === 'items' ? 'List' : printMode === 'names' ? 'Name' : 'Label';
@@ -80,16 +89,22 @@ export function PreviewPanel({ selectedBins, expandedBins, expandedBinCount, pdf
     <>
       <div className="flex gap-2">
         <Button
-          onClick={() => window.print()}
-          disabled={!hasSelection}
+          onClick={dymo ? dymo.onPrint : () => window.print()}
+          disabled={!hasSelection || (!!dymo && (!dymo.enabled || dymo.busy))}
           className="flex-1 rounded-[var(--radius-md)] h-12 text-[17px]"
         >
           <Printer className="h-5 w-5 mr-2.5" />
-          {hasSelection
-            ? `Print ${expandedBinCount} ${printLabel}${pageCountLabel}`
-            : 'Print'}
+          {dymo
+            ? dymo.busy
+              ? 'Printing…'
+              : hasSelection
+                ? `Print ${expandedBinCount} ${printLabel} to Dymo`
+                : 'Print to Dymo'
+            : hasSelection
+              ? `Print ${expandedBinCount} ${printLabel}${pageCountLabel}`
+              : 'Print'}
         </Button>
-        {(printMode === 'labels' || printMode === 'names') && (
+        {!dymo && (printMode === 'labels' || printMode === 'names') && (
           <Button
             variant="outline"
             onClick={onDownloadPDF}
@@ -101,6 +116,12 @@ export function PreviewPanel({ selectedBins, expandedBins, expandedBinCount, pdf
           </Button>
         )}
       </div>
+
+      {dymo && !dymo.enabled && (
+        <p className="text-[13px] text-[var(--text-secondary)] -mt-2 px-1">
+          Choose the printer under Dymo Printer first. Until then the labels can’t be sent.
+        </p>
+      )}
 
       {hasSelection ? (
         <Card>

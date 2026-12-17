@@ -22,9 +22,11 @@ interface LabelOptionsCardProps {
   onUpdateCopies: (copies: number) => void;
   expanded: boolean;
   onExpandedChange: (v: boolean) => void;
+  /** Leave out options that need colour (for black-and-white printers). */
+  hideColor?: boolean;
 }
 
-export function LabelOptionsCard({ labelOptions, onUpdateOption, copies, onUpdateCopies, expanded, onExpandedChange }: LabelOptionsCardProps) {
+export function LabelOptionsCard({ labelOptions, onUpdateOption, copies, onUpdateCopies, expanded, onExpandedChange, hideColor }: LabelOptionsCardProps) {
   const t = useTerminology();
 
   return (
@@ -93,7 +95,7 @@ export function LabelOptionsCard({ labelOptions, onUpdateOption, copies, onUpdat
                 { key: 'showIcon' as const, label: `${t.Bin} Icon`, icon: Smile },
                 { key: 'showBinCode' as const, label: `${t.Bin} Code`, icon: Hash },
                 { key: 'showColorSwatch' as const, label: 'Color Background', icon: Palette },
-              ] as const).map(({ key, label, icon: Icon }) => (
+              ] as const).filter(({ key }) => !(hideColor && key === 'showColorSwatch')).map(({ key, label, icon: Icon }) => (
                 <label key={key} htmlFor={`label-opt-${key}`} className="flex items-center gap-3 px-2 py-1.5 cursor-pointer rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)] transition-colors">
                   <Checkbox
                     id={`label-opt-${key}`}
