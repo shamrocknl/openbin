@@ -11,6 +11,14 @@ services:
       PHOTO_STORAGE_PATH: /data/photos
     volumes:
       - api_data:/data
+    # Direct Dymo LabelWriter printing over USB: set DYMO_PRINTER=device:/dev/usb/lp0 in .env,
+    # uncomment the lines below, and make sure the host user can write to the device
+    # (`group_add` takes the numeric gid of the `lp` group: `getent group lp`).
+    # For a print server on the network, use DYMO_PRINTER=tcp:host:9100 and skip these.
+    # devices:
+    #   - /dev/usb/lp0:/dev/usb/lp0
+    # group_add:
+    #   - "7"
 
 volumes:
   api_data:

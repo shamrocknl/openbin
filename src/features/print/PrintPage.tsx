@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { TourLauncher } from '@/features/tour/TourLauncher';
 import { useUserPreferences } from '@/lib/userPreferences';
 import { BinSelectorCard } from './BinSelectorCard';
+import { DymoPrintCard } from './DymoPrintCard';
 import { ItemListOptionsCard } from './ItemListOptionsCard';
 import { ItemSheet } from './ItemSheet';
 import { LabelFormatCard } from './LabelFormatCard';
@@ -118,6 +119,7 @@ export function PrintPage() {
                 { key: 'names', label: 'Names', icon: Type },
                 { key: 'items', label: 'Item List', icon: List },
                 { key: 'thermal', label: 'Thermal', icon: Printer },
+                { key: 'dymo', label: 'Dymo', icon: Printer },
               ]}
               value={printMode}
               onChange={handlePrintModeChange}
@@ -139,6 +141,7 @@ export function PrintPage() {
           </div>
 
           {printMode === 'thermal' && <ThermalPrintCard bins={selection.selectedBins} />}
+          {printMode === 'dymo' && <DymoPrintCard bins={selection.selectedBins} />}
 
           {(printMode === 'labels' || printMode === 'names') && (
             <LabelFormatCard
@@ -190,7 +193,7 @@ export function PrintPage() {
         </div>
 
         {/* Right column — preview (sticky on desktop) */}
-        {printMode !== 'thermal' && (
+        {printMode !== 'thermal' && printMode !== 'dymo' && (
         <div className="lg:sticky lg:top-6 flex flex-col gap-4">
           <PreviewPanel
             selectedBins={selection.selectedBins}

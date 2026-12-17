@@ -216,6 +216,11 @@ export const config = Object.freeze({
   uploadQuotaDemoMb: 5,
   uploadQuotaGlobalDemoMb: 50,
 
+  // Direct Dymo LabelWriter printing: `device:/dev/usb/lp0` or `tcp:host[:9100]`. Unset = disabled.
+  dymoPrinter: process.env.DYMO_PRINTER?.trim() || null,
+  // Shifts the print area right in 8-dot steps if narrow labels print off-centre (0-83).
+  dymoDotTab: clamp(parseInt(process.env.DYMO_DOT_TAB || '0', 10), 0, 83, 0),
+
   // Non-image file attachments on bins (on by default; set ATTACHMENTS_ENABLED=false to disable)
   attachmentsEnabled: parseBool(process.env.ATTACHMENTS_ENABLED, true),
 
