@@ -118,7 +118,7 @@ export async function replaceBinItems(binId: string, newItems: unknown[]): Promi
         unused.delete(match.id);
         const quantity = input.quantity ?? match.quantity ?? 1;
         await tx(
-          `UPDATE bin_items SET name = $1, quantity = $2, status = $3, kind = $4, category_id = $5, unit_id = $6, size = $7, owner_user_id = $8, position = $9, updated_at = ${d.now()} WHERE id = $10`,
+          `UPDATE bin_items SET product_id = CASE WHEN LOWER(TRIM(name)) = LOWER(TRIM($1)) THEN product_id ELSE NULL END, name = $1, quantity = $2, status = $3, kind = $4, category_id = $5, unit_id = $6, size = $7, owner_user_id = $8, position = $9, updated_at = ${d.now()} WHERE id = $10`,
           [
             input.name,
             quantity,

@@ -53,6 +53,7 @@ import { binTypesRoutes, categoriesRoutes, unitsRoutes } from './routes/lookups.
 import photosRoutes from './routes/photos.js';
 import { planRoutes } from './routes/plan.js';
 import printSettingsRoutes from './routes/printSettings.js';
+import { productsRoutes } from './routes/products.js';
 import savedViewsRoutes from './routes/savedViews.js';
 import scanHistoryRoutes from './routes/scanHistory.js';
 import { sharedRoutes } from './routes/shared.js';
@@ -236,6 +237,7 @@ export function createApp(opts?: { mountEeRoutes?: (app: express.Express) => voi
   app.use('/api/categories', categoriesRoutes);
   app.use('/api/units', unitsRoutes);
   app.use('/api/bin-types', binTypesRoutes);
+  app.use('/api/products', productsRoutes);
   app.use('/api/print-settings', printSettingsRoutes);
   app.use('/api/print/dymo', dymoPrintRoutes);
   app.use('/api/user-preferences', userPreferencesRoutes);
