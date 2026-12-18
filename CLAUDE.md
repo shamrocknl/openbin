@@ -6,6 +6,8 @@ AI-powered bin inventory. Multi-user web app where AI does the organizing work: 
 
 **Data model**: Location → Area → **Bin** → Items. The bin is the core entity — not individual items. Items exist only inside a bin (name + optional quantity, no independent identity). Custom fields, photos, tags, and QR codes all attach to bins. This is a "what's in this container" tool, not an asset tracker.
 
+**Stock model (fork)**: Items have a kind (durable, consumable, perishable), optional category, unit, size and owner, and a quantity (0 = out of stock). Categories, units and bin types are instance-wide lists (`/api/categories`, `/api/units`, `/api/bin-types`, managed on `/lists`). Bins can have a type; the bin's own icon wins over the type icon. Item history lives in `bin_item_events`. Notes are Markdown edited with TipTap. Default lists are seeded by `seedDefaultLists()`.
+
 **AI capabilities**: Photo-to-bin suggestions (name + items + custom fields), turn-based Ask AI chat, AI-powered bulk reorganize, per-task provider overrides (vision / quickText / deepText). Supported providers: OpenAI, Anthropic, Gemini, OpenAI-compatible (incl. Ollama).
 
 **Core flows**: Register/login → Create/join location → Snap photo or create bin → Print QR label → Scan or ask AI to find contents.

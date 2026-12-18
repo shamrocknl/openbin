@@ -40,3 +40,13 @@ sudo docker logs -f prod_openbin     # migrations run on start
 `build: context: <git url>#main` clones the fork on every build, so push to `main` first.
 To build a branch, use `#branch-name`. Back up `./openbin` (SQLite file and photos) before a
 release that contains a migration. The PWA caches aggressively: reload in a private window after an update.
+
+## Phase 1 update: stock, bin types and notes
+
+Migrations 0015 to 0018 run automatically on start. They add categories, units, bin types,
+item kind/category/unit/status/size/owner, `bins.type_id` and the item history table.
+Existing items become Durable, in stock, with their entered quantity (empty quantity becomes 1).
+Existing bins get no type. Default units and bin types are seeded once (setting `seed_default_lists_v1`).
+
+Before updating, back up `./openbin` (SQLite file and photos). Then rebuild as above, check
+`logs prod_openbin` for the migration lines and reload the app in a private window (PWA cache).
