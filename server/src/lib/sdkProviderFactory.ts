@@ -39,6 +39,12 @@ export function createSdkModel(config: AiProviderConfig, customFetch?: typeof gl
             temperature: undefined,
             topP: undefined,
             topK: undefined,
+            // Forced tool_choice (the SDK's fallback for model ids it doesn't know yet) is
+            // rejected by newer Claude models, so always use native structured output.
+            providerOptions: {
+              ...params.providerOptions,
+              anthropic: { ...params.providerOptions?.anthropic, structuredOutputMode: 'outputFormat' },
+            },
           }),
         },
       });

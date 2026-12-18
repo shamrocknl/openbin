@@ -42,3 +42,26 @@ describe('Anthropic models never get sampling parameters', () => {
     expect(bodies[0].temperature).toBe(0.2);
   });
 });
+
+describe('Anthropic structured output', () => {
+  it('uses native output_config.format and never forces a tool', async () => {
+    const { generateObject } = await import('ai');
+    const { z } = await import('zod');
+    const bodies: Array<Record<string, unknown>> = [];
+    const f = (async (_u: unknown, init?: { body?: string }) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response(
+        JSON.stringify({
+          id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5',
+          content: [{ type: 'text', text: '{"name":"x"}' }], stop_reason: 'end_turn',
+          usage: { input_tokens: 1, output_tokens: 1 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as typeof fetch;
+    const model = createSdkModel({ provider: 'anthropic', apiKey: 'k', model: 'claude-sonnet-5-5', endpointUrl: null } as never, f);
+    await generateObject({ model, prompt: 'hi', schema: z.object({ name: z.string() }) });
+    expect(bodies[0]).not.toHaveProperty('tool_choice');
+    expect(JSON.stringify(bodies[0])).toContain('json_schema');
+  });
+});
