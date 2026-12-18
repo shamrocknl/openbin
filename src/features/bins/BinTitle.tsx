@@ -12,24 +12,27 @@ interface BinTitleProps {
 }
 
 /**
- * A bin's title: the permanent short code, always shown, plus the optional
- * display name. Renders inline so callers control size/weight via className.
+ * A bin's title. With a name: the name, then the permanent short code small next to it.
+ * Without a name: the code alone. Renders inline so callers control size/weight via className.
  */
 export function BinTitle({ bin, searchQuery = '', className, hideStatus }: BinTitleProps) {
   const name = bin.name?.trim();
   return (
     <span className={cn('inline-flex items-baseline gap-1.5 min-w-0', className)}>
-      <span className="font-mono tracking-[0.06em] shrink-0">
+      {name && (
+        <span className="truncate min-w-0">
+          <Highlight text={name} query={searchQuery} />
+        </span>
+      )}
+      <span
+        className={cn(
+          'font-mono tracking-[0.06em] shrink-0',
+          name && 'text-[0.72em] text-[var(--text-tertiary)]',
+        )}
+        data-testid="bin-code"
+      >
         <Highlight text={bin.short_code} query={searchQuery} />
       </span>
-      {name && (
-        <>
-          <span aria-hidden="true" className="opacity-50 shrink-0">·</span>
-          <span className="truncate min-w-0">
-            <Highlight text={name} query={searchQuery} />
-          </span>
-        </>
-      )}
       {!hideStatus && isBinInactive(bin) && (
         <span className="shrink-0 self-center rounded-[var(--radius-full)] bg-[var(--bg-input)] px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]">
           Inactive

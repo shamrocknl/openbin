@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import type { Bin } from '@/types';
@@ -70,5 +70,32 @@ describe('BinDetailRail (view mode)', () => {
       </MemoryRouter>
     );
     expect(screen.getByText('No tags')).toBeInTheDocument();
+  });
+});
+
+describe('BinDetailRail (name field)', () => {
+  it('has the Name field first, above Type, with the placeholder', () => {
+    render(
+      <MemoryRouter>
+        <BinDetailRail {...baseProps} canEdit />
+      </MemoryRouter>
+    );
+    const name = screen.getByPlaceholderText('Add a name');
+    expect(name).toHaveValue('Test Bin');
+    const type = screen.getByText('type-picker');
+    expect(name.compareDocumentPosition(type) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('saves the name on blur through the same autosave as the header', () => {
+    const saveName = vi.fn();
+    render(
+      <MemoryRouter>
+        <BinDetailRail {...baseProps} canEdit autoSave={{ ...baseProps.autoSave, saveName }} />
+      </MemoryRouter>
+    );
+    const name = screen.getByPlaceholderText('Add a name');
+    fireEvent.change(name, { target: { value: 'Camping box' } });
+    fireEvent.blur(name);
+    expect(saveName).toHaveBeenCalledWith('Camping box');
   });
 });

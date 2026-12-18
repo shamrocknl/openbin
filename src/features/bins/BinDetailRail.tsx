@@ -2,6 +2,7 @@ import { Check, Copy, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
 import { AreaPicker } from '@/features/areas/AreaPicker';
@@ -48,6 +49,14 @@ export function BinDetailRail({
   const t = useTerminology();
   const hasTags = bin.tags.length > 0;
 
+  // Name draft: follows the bin unless the field has focus-edits in progress.
+  const [nameValue, setNameValue] = useState(bin.name);
+  const prevName = useRef(bin.name);
+  if (bin.name !== prevName.current) {
+    prevName.current = bin.name;
+    setNameValue(bin.name);
+  }
+
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
@@ -69,6 +78,27 @@ export function BinDetailRail({
   return (
     <section className="flex flex-col gap-4">
       <h2 className="sr-only">Bin details</h2>
+
+      <div className={cn(META_FIELD, autoSave.savedFields.has('name') && 'animate-save-flash')}>
+        <span className={sectionHeader}>Name</span>
+        {canEdit ? (
+          <Input
+            aria-label="Name"
+            value={nameValue}
+            placeholder="Add a name"
+            onChange={(e) => setNameValue(e.target.value)}
+            onBlur={() => autoSave.saveName(nameValue)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLElement).blur(); }
+              if (e.key === 'Escape') { e.preventDefault(); setNameValue(bin.name); (e.target as HTMLElement).blur(); }
+            }}
+          />
+        ) : (
+          <p className="text-[15px] text-[var(--text-primary)]">
+            {bin.name || <span className="text-[var(--text-tertiary)]">No name</span>}
+          </p>
+        )}
+      </div>
 
       <div className={cn(META_FIELD, autoSave.savedFields.has('typeId') && 'animate-save-flash')}>
         <span className={sectionHeader}>Type</span>
