@@ -1,8 +1,17 @@
 import { Router } from 'express';
-import { d, generateUuid, query } from '../db.js';
+import { d, generateUuid, query, withTransaction } from '../db.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { isLocationAdmin, requireMemberOrAbove, verifyBinAccess } from '../lib/binAccess.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../lib/httpErrors.js';
+import { recordItemEvent } from '../lib/itemEvents.js';
+import {
+  assertItemRefsExist,
+  defaultKindForBin,
+  type ItemInput,
+  normalizeQuantity,
+  parseItemInput,
+  statusForQuantity,
+} from '../lib/itemFields.js';
 import { assertLocationWritable } from '../lib/planGate.js';
 import { logRouteActivity } from '../lib/routeHelpers.js';
 import { authenticate } from '../middleware/auth.js';
@@ -18,6 +27,64 @@ async function verifyBinEditAccess(binId: string, userId: string) {
     throw new ForbiddenError('Only the bin creator or a location admin can modify items');
   }
   return access;
+}
+
+interface ItemRow {
+  id: string;
+  name: string;
+  quantity: number | null;
+  kind: string;
+  category_id: string | null;
+  unit_id: string | null;
+  status: string;
+  size: string | null;
+  owner_user_id: string | null;
+}
+
+const ITEM_COLUMNS = 'id, name, quantity, kind, category_id, unit_id, status, size, owner_user_id';
+
+async function getItem(binId: string, itemId: string): Promise<ItemRow> {
+  const r = await query<ItemRow>(
+    `SELECT ${ITEM_COLUMNS} FROM bin_items WHERE id = $1 AND bin_id = $2 AND deleted_at IS NULL`,
+    [itemId, binId],
+  );
+  if (r.rows.length === 0) throw new NotFoundError('Item not found');
+  return r.rows[0];
+}
+
+function itemResponse(row: ItemRow, quantity = row.quantity) {
+  return {
+    id: row.id,
+    name: row.name,
+    quantity,
+    kind: row.kind,
+    category_id: row.category_id,
+    unit_id: row.unit_id,
+    status: row.status,
+    size: row.size,
+    owner_user_id: row.owner_user_id,
+  };
+}
+
+async function touchBin(binId: string) {
+  await query(`UPDATE bins SET updated_at = ${d.now()} WHERE id = $1`, [binId]);
+}
+
+async function binName(binId: string): Promise<string | undefined> {
+  const r = await query<{ name: string }>('SELECT name FROM bins WHERE id = $1', [binId]);
+  return r.rows[0]?.name;
+}
+
+function positiveAmount(value: unknown, label = 'amount'): number {
+  const n = value === undefined ? 1 : normalizeQuantity(value);
+  if (n === undefined || n < 1) throw new ValidationError(`${label} must be a whole number of at least 1`);
+  return n;
+}
+
+function requireStockKind(row: ItemRow, action: string): void {
+  if (row.kind === 'durable') {
+    throw new ValidationError(`${action} only applies to consumable and perishable items`);
+  }
 }
 
 router.use(authenticate);
@@ -40,71 +107,66 @@ router.post('/:id/items', asyncHandler(async (req, res) => {
     throw new ValidationError('Cannot add items to an inactive bin. Mark it active first.');
   }
 
-  // Get max position
+  const inputs = items.map((i: unknown) => parseItemInput(i)).filter((i): i is ItemInput => i !== null);
+  await assertItemRefsExist(inputs);
+  const defaultKind = await defaultKindForBin(id);
+
   const maxResult = await query<{ max_pos: number | null }>(
     'SELECT MAX(position) as max_pos FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL',
     [id]
   );
   let nextPos = (maxResult.rows[0]?.max_pos ?? -1) + 1;
 
-  const newItems: Array<{ id: string; name: string; quantity: number | null }> = [];
-  for (const item of items) {
-    const name = typeof item === 'string' ? item : (item as { name: string }).name;
-    if (!name || !name.trim()) continue;
-    const qty = typeof item === 'object' && item !== null && typeof (item as { quantity?: number }).quantity === 'number'
-      ? Math.max(1, Math.floor((item as { quantity: number }).quantity))
-      : null;
-    const itemId = generateUuid();
-    await query(
-      'INSERT INTO bin_items (id, bin_id, name, quantity, position) VALUES ($1, $2, $3, $4, $5)',
-      [itemId, id, name.trim(), qty, nextPos++]
-    );
-    newItems.push({ id: itemId, name: name.trim(), quantity: qty });
-  }
+  const newItems: Array<ReturnType<typeof itemResponse>> = [];
+  await withTransaction(async (tx) => {
+    for (const input of inputs) {
+      const itemId = generateUuid();
+      const quantity = input.quantity ?? 1;
+      const kind = input.kind ?? defaultKind;
+      await tx(
+        `INSERT INTO bin_items (id, bin_id, name, quantity, status, kind, category_id, unit_id, size, owner_user_id, position)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [itemId, id, input.name, quantity, statusForQuantity(quantity), kind, input.categoryId ?? null, input.unitId ?? null, input.size ?? null, input.ownerUserId ?? null, nextPos++],
+      );
+      await recordItemEvent({ binId: id, itemId, itemName: input.name, action: 'added', quantityDelta: quantity, quantityAfter: quantity, userId: req.user!.id }, tx);
+      newItems.push({
+        id: itemId, name: input.name, quantity, kind, category_id: input.categoryId ?? null, unit_id: input.unitId ?? null,
+        status: statusForQuantity(quantity), size: input.size ?? null, owner_user_id: input.ownerUserId ?? null,
+      });
+    }
+  });
 
-  await query(`UPDATE bins SET updated_at = ${d.now()} WHERE id = $1`, [id]);
+  await touchBin(id);
 
-  // Get bin name for activity log
-  const binResult = await query<{ name: string }>('SELECT name FROM bins WHERE id = $1', [id]);
   logRouteActivity(req, {
     locationId: access.locationId,
     action: 'update',
     entityType: 'bin',
     entityId: id,
-    entityName: binResult.rows[0]?.name,
+    entityName: await binName(id),
     changes: { items_added: { old: null, new: newItems.map((i) => i.name) } },
   });
 
   res.status(201).json({ items: newItems });
 }));
 
-// DELETE /api/bins/:id/items/:itemId — remove single item
+// DELETE /api/bins/:id/items/:itemId — permanently delete an item (entered by mistake; no history)
 router.delete('/:id/items/:itemId', asyncHandler(async (req, res) => {
   const { id, itemId } = req.params;
 
   const access = await verifyBinEditAccess(id, req.user!.id);
+  const item = await getItem(id, itemId);
 
-  // Get item name before deleting
-  const itemResult = await query<{ name: string }>(
-    'SELECT name FROM bin_items WHERE id = $1 AND bin_id = $2 AND deleted_at IS NULL',
-    [itemId, id]
-  );
-  if (itemResult.rows.length === 0) {
-    throw new NotFoundError('Item not found');
-  }
-
-  const itemName = itemResult.rows[0].name;
   await query('DELETE FROM bin_items WHERE id = $1 AND bin_id = $2', [itemId, id]);
-  await query(`UPDATE bins SET updated_at = ${d.now()} WHERE id = $1`, [id]);
+  await touchBin(id);
 
-  const binResult = await query<{ name: string }>('SELECT name FROM bins WHERE id = $1', [id]);
   logRouteActivity(req, {
     locationId: access.locationId,
     action: 'update',
     entityType: 'bin',
     entityId: id,
-    entityName: binResult.rows[0]?.name,
-    changes: { items_removed: { old: [itemName], new: null } },
+    entityName: await binName(id),
+    changes: { items_removed: { old: [item.name], new: null } },
   });
 
   res.json({ success: true });
@@ -144,60 +206,74 @@ router.put('/:id/items/reorder', asyncHandler(async (req, res) => {
   res.json({ success: true });
 }));
 
-// PUT /api/bins/:id/items/:itemId — rename item (and optionally update quantity)
+// PUT /api/bins/:id/items/:itemId — edit an item (name, quantity, kind, category, unit, size, owner)
 router.put('/:id/items/:itemId', asyncHandler(async (req, res) => {
   const { id, itemId } = req.params;
-  const { name, quantity } = req.body;
 
-  if (!name || typeof name !== 'string' || !name.trim()) {
+  if (!req.body?.name || typeof req.body.name !== 'string' || !req.body.name.trim()) {
     throw new ValidationError('name is required');
   }
+  const input = parseItemInput(req.body);
+  if (!input) throw new ValidationError('name is required');
 
   const access = await verifyBinEditAccess(id, req.user!.id);
-
   await assertLocationWritable(access.locationId);
+  await assertItemRefsExist([input]);
 
-  const itemResult = await query<{ name: string; quantity: number | null }>(
-    'SELECT name, quantity FROM bin_items WHERE id = $1 AND bin_id = $2 AND deleted_at IS NULL',
-    [itemId, id]
-  );
-  if (itemResult.rows.length === 0) {
-    throw new NotFoundError('Item not found');
+  const current = await getItem(id, itemId);
+  const oldQuantity = current.quantity ?? 1;
+  const newQuantity = input.quantity ?? oldQuantity;
+
+  const next = {
+    kind: input.kind ?? current.kind,
+    category_id: input.categoryId === undefined ? current.category_id : input.categoryId,
+    unit_id: input.unitId === undefined ? current.unit_id : input.unitId,
+    size: input.size === undefined ? current.size : input.size,
+    owner_user_id: input.ownerUserId === undefined ? current.owner_user_id : input.ownerUserId,
+  };
+
+  if (next.kind !== 'durable' && current.kind === 'durable') {
+    const active = await query('SELECT 1 FROM item_checkouts WHERE item_id = $1 AND returned_at IS NULL', [itemId]);
+    if (active.rows.length > 0) throw new ValidationError('Return the item before changing its kind');
   }
-
-  const oldName = itemResult.rows[0].name;
-  const oldQuantity = itemResult.rows[0].quantity;
-  const newQuantity = quantity === null ? null : (typeof quantity === 'number' ? Math.max(1, Math.floor(quantity)) : oldQuantity);
 
   await query(
-    `UPDATE bin_items SET name = $1, quantity = $2, updated_at = ${d.now()} WHERE id = $3 AND bin_id = $4`,
-    [name.trim(), newQuantity, itemId, id]
+    `UPDATE bin_items SET name = $1, quantity = $2, status = $3, kind = $4, category_id = $5, unit_id = $6, size = $7, owner_user_id = $8, updated_at = ${d.now()} WHERE id = $9 AND bin_id = $10`,
+    [input.name, newQuantity, statusForQuantity(newQuantity), next.kind, next.category_id, next.unit_id, next.size, next.owner_user_id, itemId, id],
   );
-  await query(`UPDATE bins SET updated_at = ${d.now()} WHERE id = $1`, [id]);
+  await touchBin(id);
 
-  const binResult = await query<{ name: string }>('SELECT name FROM bins WHERE id = $1', [id]);
   const changes: Record<string, { old: unknown; new: unknown }> = {};
-  if (oldName !== name.trim()) {
-    changes.items_renamed = { old: oldName, new: name.trim() };
+  if (current.name !== input.name) {
+    changes.items_renamed = { old: current.name, new: input.name };
   }
   if (oldQuantity !== newQuantity) {
-    changes.items_quantity = { old: { name: name.trim(), qty: oldQuantity }, new: { name: name.trim(), qty: newQuantity } };
+    changes.items_quantity = { old: { name: input.name, qty: oldQuantity }, new: { name: input.name, qty: newQuantity } };
+  }
+  const otherChanged = current.kind !== next.kind || current.category_id !== next.category_id || current.unit_id !== next.unit_id
+    || current.size !== next.size || current.owner_user_id !== next.owner_user_id;
+  if (otherChanged) {
+    changes.items_edited = { old: current.name, new: input.name };
   }
   if (Object.keys(changes).length > 0) {
+    await recordItemEvent({
+      binId: id, itemId, itemName: input.name, action: 'edited',
+      quantityDelta: newQuantity - oldQuantity || null, quantityAfter: newQuantity, userId: req.user!.id,
+    });
     logRouteActivity(req, {
       locationId: access.locationId,
       action: 'update',
       entityType: 'bin',
       entityId: id,
-      entityName: binResult.rows[0]?.name,
+      entityName: await binName(id),
       changes,
     });
   }
 
-  res.json({ id: itemId, name: name.trim(), quantity: newQuantity });
+  res.json(itemResponse({ ...current, name: input.name, ...next, quantity: newQuantity, status: statusForQuantity(newQuantity) }));
 }));
 
-// PATCH /api/bins/:id/items/:itemId/quantity — update item quantity (stepper)
+// PATCH /api/bins/:id/items/:itemId/quantity — set quantity (stepper). 0 keeps the item as "out of stock".
 router.patch('/:id/items/:itemId/quantity', asyncHandler(async (req, res) => {
   const { id, itemId } = req.params;
   const { quantity } = req.body;
@@ -207,57 +283,257 @@ router.patch('/:id/items/:itemId/quantity', asyncHandler(async (req, res) => {
   }
 
   const access = await verifyBinEditAccess(id, req.user!.id);
-
   await assertLocationWritable(access.locationId);
 
-  const itemResult = await query<{ name: string; quantity: number | null }>(
-    'SELECT name, quantity FROM bin_items WHERE id = $1 AND bin_id = $2 AND deleted_at IS NULL',
-    [itemId, id]
+  const item = await getItem(id, itemId);
+  const oldQuantity = item.quantity ?? 1;
+  const newQuantity = Math.max(0, Math.floor(quantity));
+  const delta = newQuantity - oldQuantity;
+
+  await query(
+    `UPDATE bin_items SET quantity = $1, status = $2, updated_at = ${d.now()} WHERE id = $3 AND bin_id = $4`,
+    [newQuantity, statusForQuantity(newQuantity), itemId, id],
   );
-  if (itemResult.rows.length === 0) {
-    throw new NotFoundError('Item not found');
-  }
+  await touchBin(id);
 
-  const itemName = itemResult.rows[0].name;
-  const oldQuantity = itemResult.rows[0].quantity;
-  const newQuantity = Math.floor(quantity);
-
-  if (newQuantity <= 0) {
-    // Remove item
-    await query('DELETE FROM bin_items WHERE id = $1 AND bin_id = $2', [itemId, id]);
-    await query(`UPDATE bins SET updated_at = ${d.now()} WHERE id = $1`, [id]);
-
-    const binResult = await query<{ name: string }>('SELECT name FROM bins WHERE id = $1', [id]);
+  if (delta !== 0) {
+    const action = item.kind === 'durable' ? 'edited' : delta < 0 ? 'used' : 'restocked';
+    await recordItemEvent({ binId: id, itemId, itemName: item.name, action, quantityDelta: delta, quantityAfter: newQuantity, userId: req.user!.id });
     logRouteActivity(req, {
       locationId: access.locationId,
       action: 'update',
       entityType: 'bin',
       entityId: id,
-      entityName: binResult.rows[0]?.name,
-      changes: { items_removed: { old: [itemName], new: null } },
+      entityName: await binName(id),
+      changes: { items_quantity: { old: { name: item.name, qty: oldQuantity }, new: { name: item.name, qty: newQuantity } } },
     });
-
-    res.json({ id: itemId, removed: true });
-    return;
   }
 
-  await query(
-    `UPDATE bin_items SET quantity = $1, updated_at = ${d.now()} WHERE id = $2 AND bin_id = $3`,
-    [newQuantity, itemId, id]
-  );
-  await query(`UPDATE bins SET updated_at = ${d.now()} WHERE id = $1`, [id]);
+  res.json({ id: itemId, quantity: newQuantity, status: statusForQuantity(newQuantity) });
+}));
 
-  const binResult = await query<{ name: string }>('SELECT name FROM bins WHERE id = $1', [id]);
+// POST /api/bins/:id/items/:itemId/use { amount } — some was used (consumable, perishable)
+router.post('/:id/items/:itemId/use', asyncHandler(async (req, res) => {
+  const { id, itemId } = req.params;
+  const amount = positiveAmount(req.body?.amount);
+
+  const access = await verifyBinEditAccess(id, req.user!.id);
+  await assertLocationWritable(access.locationId);
+  const item = await getItem(id, itemId);
+  requireStockKind(item, 'Use');
+
+  const oldQuantity = item.quantity ?? 0;
+  const newQuantity = Math.max(0, oldQuantity - amount);
+  await query(
+    `UPDATE bin_items SET quantity = $1, status = $2, updated_at = ${d.now()} WHERE id = $3`,
+    [newQuantity, statusForQuantity(newQuantity), itemId],
+  );
+  await touchBin(id);
+  await recordItemEvent({
+    binId: id, itemId, itemName: item.name, action: 'used',
+    quantityDelta: newQuantity - oldQuantity, quantityAfter: newQuantity, userId: req.user!.id,
+  });
+  res.json({ id: itemId, quantity: newQuantity, status: statusForQuantity(newQuantity) });
+}));
+
+// POST /api/bins/:id/items/:itemId/restock { amount } — bought more (consumable, perishable)
+router.post('/:id/items/:itemId/restock', asyncHandler(async (req, res) => {
+  const { id, itemId } = req.params;
+  const amount = positiveAmount(req.body?.amount);
+
+  const access = await verifyBinEditAccess(id, req.user!.id);
+  await assertLocationWritable(access.locationId);
+  const item = await getItem(id, itemId);
+  requireStockKind(item, 'Restock');
+
+  const oldQuantity = item.quantity ?? 0;
+  const newQuantity = oldQuantity + amount;
+  await query(
+    `UPDATE bin_items SET quantity = $1, status = $2, updated_at = ${d.now()} WHERE id = $3`,
+    [newQuantity, statusForQuantity(newQuantity), itemId],
+  );
+  await touchBin(id);
+  await recordItemEvent({
+    binId: id, itemId, itemName: item.name, action: 'restocked',
+    quantityDelta: amount, quantityAfter: newQuantity, userId: req.user!.id,
+  });
+  res.json({ id: itemId, quantity: newQuantity, status: statusForQuantity(newQuantity) });
+}));
+
+// POST /api/bins/:id/items/:itemId/used-up — gone, buy again: quantity 0 and onto the shopping list
+router.post('/:id/items/:itemId/used-up', asyncHandler(async (req, res) => {
+  const { id, itemId } = req.params;
+  const userId = req.user!.id;
+
+  const access = await verifyBinEditAccess(id, userId);
+  await assertLocationWritable(access.locationId);
+  const item = await getItem(id, itemId);
+  const oldQuantity = item.quantity ?? 0;
+
+  let shoppingListEntryId: string | null = null;
+  await withTransaction(async (tx) => {
+    await tx(
+      `UPDATE bin_items SET quantity = 0, status = 'out_of_stock', updated_at = ${d.now()} WHERE id = $1`,
+      [itemId],
+    );
+    const existing = await tx<{ id: string }>(
+      'SELECT id FROM shopping_list_items WHERE location_id = $1 AND origin_bin_id = $2 AND LOWER(name) = LOWER($3)',
+      [access.locationId, id, item.name],
+    );
+    if (existing.rows.length === 0) {
+      shoppingListEntryId = generateUuid();
+      await tx(
+        `INSERT INTO shopping_list_items (id, location_id, name, origin_bin_id, created_by, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [shoppingListEntryId, access.locationId, item.name, id, userId, new Date().toISOString()],
+      );
+    }
+    await recordItemEvent({
+      binId: id, itemId, itemName: item.name, action: 'used_up',
+      quantityDelta: -oldQuantity, quantityAfter: 0, userId,
+    }, tx);
+  });
+  await touchBin(id);
+  res.json({ id: itemId, quantity: 0, status: 'out_of_stock', shoppingListEntryId });
+}));
+
+// POST /api/bins/:id/items/:itemId/remove — gone, not needed again (kept in history, hidden from the bin)
+router.post('/:id/items/:itemId/remove', asyncHandler(async (req, res) => {
+  const { id, itemId } = req.params;
+
+  const access = await verifyBinEditAccess(id, req.user!.id);
+  await assertLocationWritable(access.locationId);
+  const item = await getItem(id, itemId);
+
+  const active = await query('SELECT 1 FROM item_checkouts WHERE item_id = $1 AND returned_at IS NULL', [itemId]);
+  if (active.rows.length > 0) throw new ValidationError('Return the item before removing it');
+
+  await query(`UPDATE bin_items SET deleted_at = ${d.now()}, updated_at = ${d.now()} WHERE id = $1`, [itemId]);
+  await touchBin(id);
+  await recordItemEvent({
+    binId: id, itemId, itemName: item.name, action: 'removed',
+    quantityDelta: -(item.quantity ?? 0), quantityAfter: 0, userId: req.user!.id,
+  });
   logRouteActivity(req, {
     locationId: access.locationId,
     action: 'update',
     entityType: 'bin',
     entityId: id,
-    entityName: binResult.rows[0]?.name,
-    changes: { items_quantity: { old: { name: itemName, qty: oldQuantity }, new: { name: itemName, qty: newQuantity } } },
+    entityName: await binName(id),
+    changes: { items_removed: { old: [item.name], new: null } },
+  });
+  res.json({ success: true });
+}));
+
+// POST /api/bins/:id/items/:itemId/restore — undo a Remove
+router.post('/:id/items/:itemId/restore', asyncHandler(async (req, res) => {
+  const { id, itemId } = req.params;
+
+  const access = await verifyBinEditAccess(id, req.user!.id);
+  await assertLocationWritable(access.locationId);
+  const r = await query<ItemRow>(
+    `SELECT ${ITEM_COLUMNS} FROM bin_items WHERE id = $1 AND bin_id = $2 AND deleted_at IS NOT NULL`,
+    [itemId, id],
+  );
+  if (r.rows.length === 0) throw new NotFoundError('Item not found');
+  const maxResult = await query<{ max_pos: number | null }>(
+    'SELECT MAX(position) as max_pos FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL',
+    [id],
+  );
+  await query(
+    `UPDATE bin_items SET deleted_at = NULL, position = $1, updated_at = ${d.now()} WHERE id = $2`,
+    [(maxResult.rows[0]?.max_pos ?? -1) + 1, itemId],
+  );
+  await touchBin(id);
+  await recordItemEvent({
+    binId: id, itemId, itemName: r.rows[0].name, action: 'added',
+    quantityDelta: r.rows[0].quantity ?? 0, quantityAfter: r.rows[0].quantity ?? 0, detail: 'restored', userId: req.user!.id,
+  });
+  res.json(itemResponse(r.rows[0]));
+}));
+
+// POST /api/bins/:id/items/:itemId/move { toBinId } — put the item in another bin (also at another location)
+router.post('/:id/items/:itemId/move', asyncHandler(async (req, res) => {
+  const { id, itemId } = req.params;
+  const toBinId = req.body?.toBinId ?? req.body?.to_bin_id;
+  if (typeof toBinId !== 'string' || !toBinId) throw new ValidationError('toBinId is required');
+  if (toBinId === id) throw new ValidationError('The item is already in this bin');
+
+  const userId = req.user!.id;
+  const access = await verifyBinEditAccess(id, userId);
+  await assertLocationWritable(access.locationId);
+  const target = await verifyBinEditAccess(toBinId, userId);
+  await assertLocationWritable(target.locationId);
+
+  const targetState = await query<{ status: string; deleted_at: string | null }>('SELECT status, deleted_at FROM bins WHERE id = $1', [toBinId]);
+  if (targetState.rows[0]?.deleted_at) throw new NotFoundError('Target bin not found');
+  if (targetState.rows[0]?.status === 'inactive') {
+    throw new ValidationError('Cannot move items into an inactive bin. Mark it active first.');
+  }
+
+  const item = await getItem(id, itemId);
+  const active = await query('SELECT 1 FROM item_checkouts WHERE item_id = $1 AND returned_at IS NULL', [itemId]);
+  if (active.rows.length > 0) throw new ValidationError('Return the item before moving it');
+
+  const maxResult = await query<{ max_pos: number | null }>(
+    'SELECT MAX(position) as max_pos FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL',
+    [toBinId],
+  );
+  await withTransaction(async (tx) => {
+    await tx(
+      `UPDATE bin_items SET bin_id = $1, position = $2, updated_at = ${d.now()} WHERE id = $3`,
+      [toBinId, (maxResult.rows[0]?.max_pos ?? -1) + 1, itemId],
+    );
+    await recordItemEvent({
+      binId: id, itemId, itemName: item.name, action: 'moved', quantityAfter: item.quantity,
+      detail: `to ${target.name}`, userId,
+    }, tx);
+    await recordItemEvent({
+      binId: toBinId, itemId, itemName: item.name, action: 'moved', quantityAfter: item.quantity,
+      detail: `from ${access.name}`, userId,
+    }, tx);
+  });
+  await touchBin(id);
+  await touchBin(toBinId);
+
+  logRouteActivity(req, {
+    locationId: access.locationId,
+    action: 'update',
+    entityType: 'bin',
+    entityId: id,
+    entityName: access.name,
+    changes: { items_removed: { old: [item.name], new: null } },
+  });
+  logRouteActivity(req, {
+    locationId: target.locationId,
+    action: 'update',
+    entityType: 'bin',
+    entityId: toBinId,
+    entityName: target.name,
+    changes: { items_added: { old: null, new: [item.name] } },
   });
 
-  res.json({ id: itemId, quantity: newQuantity });
+  res.json({ id: itemId, binId: toBinId });
+}));
+
+// GET /api/bins/:id/events — item history of a bin, newest first
+router.get('/:id/events', asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const access = await verifyBinAccess(id, req.user!.id);
+  if (!access) throw new NotFoundError('Bin not found');
+
+  const limit = Math.min(200, Math.max(1, Number.parseInt(String(req.query.limit ?? '50'), 10) || 50));
+  const offset = Math.max(0, Number.parseInt(String(req.query.offset ?? '0'), 10) || 0);
+
+  const total = await query<{ n: number }>('SELECT COUNT(*) AS n FROM bin_item_events WHERE bin_id = $1', [id]);
+  const rows = await query(
+    `SELECT e.id, e.bin_id, e.item_id, e.item_name, e.action, e.quantity_delta, e.quantity_after, e.detail, e.created_at,
+            e.user_id, COALESCE(u.display_name, '') AS user_name
+     FROM bin_item_events e LEFT JOIN users u ON u.id = e.user_id
+     WHERE e.bin_id = $1 ORDER BY e.created_at DESC, e.id DESC LIMIT $2 OFFSET $3`,
+    [id, limit, offset],
+  );
+  res.json({ results: rows.rows, count: Number(total.rows[0]?.n ?? 0) });
 }));
 
 export default router;

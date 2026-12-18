@@ -55,7 +55,7 @@ describe('POST /api/bins/:id/items', () => {
     expect(res.body.items[0].name).toBe('AA Battery');
     expect(res.body.items[0].quantity).toBe(12);
     expect(res.body.items[1].name).toBe('Flashlight');
-    expect(res.body.items[1].quantity).toBeNull();
+    expect(res.body.items[1].quantity).toBe(1);
   });
 
   it('returns 404 for non-existent bin', async () => {
@@ -149,7 +149,7 @@ describe('PUT /api/bins/:id/items/:itemId', () => {
     expect(res.body.quantity).toBe(5);
   });
 
-  it('clears quantity when set to null', async () => {
+  it('keeps the quantity when it is sent as null', async () => {
     const { token } = await createTestUser(app);
     const location = await createTestLocation(app, token);
     const bin = await createTestBin(app, token, location.id);
@@ -167,7 +167,7 @@ describe('PUT /api/bins/:id/items/:itemId', () => {
       .send({ name: 'Tracked', quantity: null });
 
     expect(res.status).toBe(200);
-    expect(res.body.quantity).toBeNull();
+    expect(res.body.quantity).toBe(3);
   });
 
   it('returns 422 for missing name', async () => {
@@ -214,7 +214,7 @@ describe('PATCH /api/bins/:id/items/:itemId/quantity', () => {
     expect(res.body.quantity).toBe(10);
   });
 
-  it('removes item when quantity is 0', async () => {
+  it('keeps the item as out of stock when quantity is 0', async () => {
     const { token } = await createTestUser(app);
     const location = await createTestLocation(app, token);
     const bin = await createTestBin(app, token, location.id);
@@ -233,7 +233,8 @@ describe('PATCH /api/bins/:id/items/:itemId/quantity', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.id).toBe(item.id);
-    expect(res.body.removed).toBe(true);
+    expect(res.body.quantity).toBe(0);
+    expect(res.body.status).toBe('out_of_stock');
   });
 
   it('returns 422 for non-numeric quantity', async () => {

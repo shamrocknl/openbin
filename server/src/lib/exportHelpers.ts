@@ -291,7 +291,7 @@ export async function insertBinItems(binId: string, items: Array<string | { name
     const name = typeof item === 'string' ? item : item.name;
     const qty = typeof item === 'object' && item.quantity != null ? item.quantity : null;
     await q(
-      'INSERT INTO bin_items (id, bin_id, name, quantity, position) VALUES ($1, $2, $3, $4, $5)',
+      'INSERT INTO bin_items (id, bin_id, name, quantity, position) VALUES ($1, $2, $3, COALESCE($4, 1), $5)',
       [generateUuid(), binId, name, qty, i]
     );
   }

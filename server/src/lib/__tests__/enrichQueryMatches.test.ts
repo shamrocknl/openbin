@@ -50,7 +50,7 @@ describe('enrichQueryMatches', () => {
     expect(match.bin_id).toBe(binId);
     expect(match.items).toHaveLength(2);
     expect(match.items[0].name).toBe('Tent');
-    expect(match.items[0].quantity).toBeNull();
+    expect(match.items[0].quantity).toBe(1);
     expect(match.items[1].name).toBe('Sleeping bag');
     expect(match.items[1].quantity).toBe(4);
     expect(match.items[0].id).toBeDefined();

@@ -220,7 +220,7 @@ shoppingListRouter.post('/:id/purchase', asyncHandler(async (req, res) => {
       await withTransaction(async (txQuery) => {
         await txQuery(
           `INSERT INTO bin_items (id, bin_id, name, quantity, position, created_at, updated_at)
-           VALUES ($1, $2, $3, NULL, $4, $5, $6)`,
+           VALUES ($1, $2, $3, 1, $4, $5, $6)`,
           [newItemId, originBinId, row.name, nextPos, nowIso, nowIso],
         );
         await txQuery(`UPDATE bins SET updated_at = $1 WHERE id = $2`, [nowIso, originBinId]);
