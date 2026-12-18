@@ -52,7 +52,6 @@ export function renderDymoLabel(p: RenderDymoLabelParams): HTMLCanvasElement {
     showIcon: o.showIcon,
     showBinCode: o.showBinCode,
     showColorSwatch: false,
-    codeScale: o.fontScale,
     headerText: o.headerText,
   });
 
@@ -79,7 +78,6 @@ export function renderDymoLabel(p: RenderDymoLabelParams): HTMLCanvasElement {
     showName: o.showBinName,
     leftAligned: o.textAlign === 'left',
     qrSize: layout.qrSizePt / 72,
-    qrBlockW: layout.qrBlockWidthPt / 72,
     iconSize: ICON_SIZE_PT / 72,
     gap: 4 / 72,
   };
@@ -119,7 +117,6 @@ interface Draw {
   leftAligned: boolean;
   /** inches */
   qrSize: number;
-  qrBlockW: number;
   iconSize: number;
   gap: number;
 }
@@ -159,7 +156,7 @@ function drawCode(d: Draw, code: string, x: number, y: number, widthIn: number, 
 function drawQrBlock(d: Draw, blockX: number, y: number) {
   if (!d.qrImage) return;
   const size = d.qrSize;
-  const x = blockX + (d.qrBlockW - size) / 2;
+  const x = blockX + (d.qrSize - size) / 2;
   d.ctx.drawImage(d.qrImage, px(d, x), px(d, y), px(d, size), px(d, size));
 
   if (d.showIcon && d.iconImage) {
@@ -174,7 +171,7 @@ function drawQrBlock(d: Draw, blockX: number, y: number) {
   }
 
   if (d.layout.codeUnderQr) {
-    drawCode(d, d.bin.short_code, blockX, y + size, d.qrBlockW, d.layout.qrCodeFontSizePt, true);
+    drawCode(d, d.bin.short_code, blockX, y + size, d.qrSize, d.layout.qrCodeFontSizePt, true);
   }
 }
 
@@ -222,11 +219,11 @@ function drawLandscape(d: Draw, box: Box) {
   if (layout.mode === 'plain-qr' && d.qrImage) {
     const blockH = d.qrSize + codeH;
     const natural = measureTextBlock(d, layout.codeUnderQr);
-    const offset = d.leftAligned ? 0 : centerOffset(box.w, d.qrBlockW, d.gap, natural);
+    const offset = d.leftAligned ? 0 : centerOffset(box.w, d.qrSize, d.gap, natural);
     const baseX = box.x + offset;
     drawQrBlock(d, baseX, box.y + (box.h - blockH) / 2);
-    const textX = baseX + d.qrBlockW + d.gap;
-    const textW = Math.min(natural, box.w - d.qrBlockW - d.gap);
+    const textX = baseX + d.qrSize + d.gap;
+    const textW = Math.min(natural, box.w - d.qrSize - d.gap);
     drawTextColumn(d, textX, textW, false, undefined, box, layout.codeUnderQr);
     return;
   }
@@ -249,7 +246,7 @@ function drawPortrait(d: Draw, box: Box) {
   let y = box.y;
 
   if (layout.mode === 'plain-qr' && d.qrImage) {
-    const qrX = d.leftAligned ? box.x : box.x + (box.w - d.qrBlockW) / 2;
+    const qrX = d.leftAligned ? box.x : box.x + (box.w - d.qrSize) / 2;
     drawQrBlock(d, qrX, y);
     y += d.qrSize;
     if (layout.codeUnderQr) y += layout.qrCodeFontSizePt / 72;
