@@ -16,6 +16,7 @@ import { lookupLists } from './0015_lookup_lists.js';
 import { itemStockFields } from './0016_item_stock_fields.js';
 import { binTypeId } from './0017_bin_type_id.js';
 import { itemEvents } from './0018_item_events.js';
+import { itemNotesPhoto } from './0019_item_notes_photo.js';
 import type { Migration } from './types.js';
 
 /**
@@ -41,4 +42,5 @@ export const migrations: Migration[] = [
   itemStockFields,
   binTypeId,
   itemEvents,
+  itemNotesPhoto,
 ];

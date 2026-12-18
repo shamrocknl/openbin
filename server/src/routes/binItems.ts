@@ -39,9 +39,11 @@ interface ItemRow {
   status: string;
   size: string | null;
   owner_user_id: string | null;
+  notes?: string | null;
+  photo_id?: string | null;
 }
 
-const ITEM_COLUMNS = 'id, name, quantity, kind, category_id, unit_id, status, size, owner_user_id';
+const ITEM_COLUMNS = 'id, name, quantity, kind, category_id, unit_id, status, size, owner_user_id, notes, photo_id';
 
 async function getItem(binId: string, itemId: string): Promise<ItemRow> {
   const r = await query<ItemRow>(
@@ -63,6 +65,8 @@ function itemResponse(row: ItemRow, quantity = row.quantity) {
     status: row.status,
     size: row.size,
     owner_user_id: row.owner_user_id,
+    notes: row.notes ?? '',
+    photo_id: row.photo_id ?? null,
   };
 }
 
@@ -131,7 +135,7 @@ router.post('/:id/items', asyncHandler(async (req, res) => {
       await recordItemEvent({ binId: id, itemId, itemName: input.name, action: 'added', quantityDelta: quantity, quantityAfter: quantity, userId: req.user!.id }, tx);
       newItems.push({
         id: itemId, name: input.name, quantity, kind, category_id: input.categoryId ?? null, unit_id: input.unitId ?? null,
-        status: statusForQuantity(quantity), size: input.size ?? null, owner_user_id: input.ownerUserId ?? null,
+        status: statusForQuantity(quantity), size: input.size ?? null, owner_user_id: input.ownerUserId ?? null, notes: '', photo_id: null,
       });
     }
   });
@@ -230,7 +234,13 @@ router.put('/:id/items/:itemId', asyncHandler(async (req, res) => {
     unit_id: input.unitId === undefined ? current.unit_id : input.unitId,
     size: input.size === undefined ? current.size : input.size,
     owner_user_id: input.ownerUserId === undefined ? current.owner_user_id : input.ownerUserId,
+    notes: input.notes === undefined ? (current.notes ?? '') : input.notes,
+    photo_id: input.photoId === undefined ? (current.photo_id ?? null) : input.photoId,
   };
+  if (next.photo_id && next.photo_id !== current.photo_id) {
+    const photo = await query('SELECT 1 FROM photos WHERE id = $1 AND bin_id = $2', [next.photo_id, id]);
+    if (photo.rows.length === 0) throw new ValidationError('Photo does not belong to this bin');
+  }
 
   if (next.kind !== 'durable' && current.kind === 'durable') {
     const active = await query('SELECT 1 FROM item_checkouts WHERE item_id = $1 AND returned_at IS NULL', [itemId]);
@@ -238,8 +248,8 @@ router.put('/:id/items/:itemId', asyncHandler(async (req, res) => {
   }
 
   await query(
-    `UPDATE bin_items SET name = $1, quantity = $2, status = $3, kind = $4, category_id = $5, unit_id = $6, size = $7, owner_user_id = $8, updated_at = ${d.now()} WHERE id = $9 AND bin_id = $10`,
-    [input.name, newQuantity, statusForQuantity(newQuantity), next.kind, next.category_id, next.unit_id, next.size, next.owner_user_id, itemId, id],
+    `UPDATE bin_items SET name = $1, quantity = $2, status = $3, kind = $4, category_id = $5, unit_id = $6, size = $7, owner_user_id = $8, notes = $9, photo_id = $10, updated_at = ${d.now()} WHERE id = $11 AND bin_id = $12`,
+    [input.name, newQuantity, statusForQuantity(newQuantity), next.kind, next.category_id, next.unit_id, next.size, next.owner_user_id, next.notes, next.photo_id, itemId, id],
   );
   await touchBin(id);
 
@@ -251,7 +261,8 @@ router.put('/:id/items/:itemId', asyncHandler(async (req, res) => {
     changes.items_quantity = { old: { name: input.name, qty: oldQuantity }, new: { name: input.name, qty: newQuantity } };
   }
   const otherChanged = current.kind !== next.kind || current.category_id !== next.category_id || current.unit_id !== next.unit_id
-    || current.size !== next.size || current.owner_user_id !== next.owner_user_id;
+    || current.size !== next.size || current.owner_user_id !== next.owner_user_id
+    || (current.notes ?? '') !== next.notes || (current.photo_id ?? null) !== next.photo_id;
   if (otherChanged) {
     changes.items_edited = { old: current.name, new: input.name };
   }
@@ -481,7 +492,7 @@ router.post('/:id/items/:itemId/move', asyncHandler(async (req, res) => {
   );
   await withTransaction(async (tx) => {
     await tx(
-      `UPDATE bin_items SET bin_id = $1, position = $2, updated_at = ${d.now()} WHERE id = $3`,
+      `UPDATE bin_items SET bin_id = $1, photo_id = NULL, position = $2, updated_at = ${d.now()} WHERE id = $3`,
       [toBinId, (maxResult.rows[0]?.max_pos ?? -1) + 1, itemId],
     );
     await recordItemEvent({

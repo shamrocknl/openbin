@@ -16,6 +16,7 @@ vi.mock('@/features/checkouts/useCheckouts', () => ({
 vi.mock('@/features/stock/useStockLists', () => ({
   useCategories: () => ({ categories: [{ id: 'c1', name: 'Food', color: '', icon: '', item_count: 1 }], isLoading: false }),
   useUnits: () => ({ units: [{ id: 'u1', name: 'can', abbreviation: 'can', item_count: 1 }], isLoading: false }),
+  createCategory: vi.fn(),
   unitLabel: (u?: { abbreviation: string }) => u?.abbreviation ?? null,
 }));
 vi.mock('@/features/stock/itemActions', () => ({
@@ -26,7 +27,10 @@ vi.mock('@/features/stock/itemActions', () => ({
   restoreItem: vi.fn().mockResolvedValue(undefined),
   moveItem: vi.fn().mockResolvedValue(undefined),
   updateItemDetails: vi.fn().mockResolvedValue(undefined),
+  updateItemsKindCategory: vi.fn().mockResolvedValue({ updated: 2, failed: [] }),
 }));
+vi.mock('@/features/locations/useLocations', () => ({ useLocationMembers: () => ({ members: [{ id: 'm1', user_id: 'u1', display_name: 'Mark', role: 'admin' }], isLoading: false }) }));
+vi.mock('@/features/photos/usePhotos', () => ({ usePhotos: () => ({ photos: [] }), addPhoto: vi.fn(), getPhotoThumbUrl: (id: string) => `/t/${id}` }));
 vi.mock('@/features/shopping-list/useShoppingList', () => ({
   addItemsToShoppingList: vi.fn().mockResolvedValue([{ id: 'e1' }]),
   removeFromShoppingList: vi.fn().mockResolvedValue(undefined),
@@ -46,7 +50,7 @@ const drill: BinItem = { id: 'd', name: 'Drill', quantity: 1, kind: 'durable', s
 const rice: BinItem = { id: 'r', name: 'Rice', quantity: 0, kind: 'consumable', status: 'out_of_stock' };
 
 function openMenu(rowName: string) {
-  const row = screen.getByDisplayValue(rowName).closest('div.group') as HTMLElement;
+  const row = screen.getByRole('button', { name: `Open details for ${rowName}` }).closest('div.group') as HTMLElement;
   fireEvent.click(row.querySelector('[aria-label="Item actions"]') as HTMLElement);
 }
 
@@ -60,7 +64,7 @@ describe('ItemList stock behaviour', () => {
     expect(screen.getByText('Food')).toBeInTheDocument();
     expect(screen.getByText('can')).toBeInTheDocument();
     expect(screen.getByText(/3 Items · 1 out of stock/)).toBeInTheDocument();
-    const names = screen.getAllByLabelText('Item name').map((el) => (el as HTMLTextAreaElement).value);
+    const names = screen.getAllByRole('button', { name: /^Open details for/ }).map((el) => el.textContent);
     expect(names).toEqual(['Pasta', 'Drill', 'Rice']);
   });
 
@@ -120,8 +124,41 @@ describe('ItemList stock behaviour', () => {
   it('form mode (no bin yet) has no stepper and no stock actions', () => {
     render(<ItemList items={[pasta]} onItemsChange={vi.fn()} />);
     expect(screen.queryByLabelText('Increase quantity')).not.toBeInTheDocument();
-    openMenu('Pasta');
+    expect(screen.getByLabelText('Item name')).toHaveValue('Pasta');
+    fireEvent.click(screen.getByLabelText('Item actions'));
     expect(screen.queryByRole('menuitem', { name: 'Used up' })).not.toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument();
+  });
+
+  it('has Edit details as the first menu entry and opens the panel from it and from the name', async () => {
+    render(<ItemList items={[pasta]} binId="bin1" />);
+    openMenu('Pasta');
+    const entries = screen.getAllByRole('menuitem');
+    expect(entries[0]).toHaveTextContent('Edit details');
+    fireEvent.click(entries[0]);
+    expect(await screen.findByText('Item details')).toBeInTheDocument();
+  });
+
+  it('opens the detail panel when the name is tapped', async () => {
+    render(<ItemList items={[drill]} binId="bin1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open details for Drill' }));
+    expect(await screen.findByText('Item details')).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveValue('Drill');
+  });
+
+  it('sets kind for all selected items', async () => {
+    const { updateItemsKindCategory } = await import('@/features/stock/itemActions');
+    render(<ItemList items={[pasta, drill]} binId="bin1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }));
+    fireEvent.click(screen.getByLabelText('Select Pasta'));
+    fireEvent.click(screen.getByLabelText('Select Drill'));
+    fireEvent.click(screen.getByRole('button', { name: 'Set kind' }));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Consumable' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(updateItemsKindCategory).toHaveBeenCalledWith(
+      'bin1',
+      [{ id: 'p', name: 'Pasta' }, { id: 'd', name: 'Drill' }],
+      { kind: 'consumable' },
+    ));
   });
 });

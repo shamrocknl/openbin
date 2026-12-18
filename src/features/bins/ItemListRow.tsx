@@ -1,5 +1,6 @@
 import { Minus, Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { parseBareQuantity } from '@/lib/itemQuantities';
 import { cn } from '@/lib/utils';
 import type { ItemKind } from '@/types';
@@ -22,9 +23,13 @@ interface ItemListRowProps {
   onStep?: (delta: number) => void;
   onSave: (value: string, quantity: number | null) => void;
   menu: MenuProps;
+  /** Tapping the name opens the detail panel (instead of renaming in place). */
+  onOpenDetails?: () => void;
+  /** Multi-select mode: shows a checkbox before the name. */
+  selection?: { checked: boolean; onToggle: () => void };
 }
 
-export function ItemListRow({ text, quantity, kind = 'durable', unit, subline, outOfStock, saved, onStep, onSave, menu }: ItemListRowProps) {
+export function ItemListRow({ text, quantity, kind = 'durable', unit, subline, outOfStock, saved, onStep, onSave, menu, onOpenDetails, selection }: ItemListRowProps) {
   const [editValue, setEditValue] = useState(text);
   const [qtyDraft, setQtyDraft] = useState(quantity != null ? String(quantity) : '');
   // "committed" tracks the last reconciled value — used as the Escape-revert target,
@@ -71,7 +76,23 @@ export function ItemListRow({ text, quantity, kind = 'durable', unit, subline, o
         saved && 'animate-save-flash'
       )}
     >
+      {selection && (
+        <Checkbox checked={selection.checked} onCheckedChange={selection.onToggle} aria-label={`Select ${text}`} />
+      )}
       <div className="flex-1 min-w-0">
+        {onOpenDetails ? (
+          <button
+            type="button"
+            onClick={onOpenDetails}
+            aria-label={`Open details for ${text}`}
+            className={cn(
+              'block w-full text-left bg-transparent text-[15px] text-[var(--text-primary)] leading-relaxed min-h-[1.5em] py-0.5 break-words',
+              outOfStock && 'line-through decoration-[var(--text-tertiary)]',
+            )}
+          >
+            {text}
+          </button>
+        ) : (
         <textarea
           rows={1}
           value={editValue}
@@ -97,6 +118,7 @@ export function ItemListRow({ text, quantity, kind = 'durable', unit, subline, o
           )}
           aria-label="Item name"
         />
+        )}
         {(subline || outOfStock) && (
           <span className="block -mt-1 text-[12px] text-[var(--text-tertiary)] truncate">
             {outOfStock ? `Out of stock${subline ? ` · ${subline}` : ''}` : subline}

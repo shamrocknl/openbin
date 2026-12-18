@@ -98,6 +98,8 @@ export interface BinItem {
   status?: ItemStatus;
   size?: string | null;
   owner_user_id?: string | null;
+  notes?: string;
+  photo_id?: string | null;
 }
 
 /** Shared (all locations) maintained lists */

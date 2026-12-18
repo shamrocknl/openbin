@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { SearchInput } from '@/components/ui/search-input';
 import { type SortDirection, SortHeader } from '@/components/ui/sort-header';
 import { useToast } from '@/components/ui/toast';
 import { checkoutItem, returnItem } from '@/features/checkouts/useCheckouts';
 import { addItemsToShoppingList, removeFromShoppingList } from '@/features/shopping-list/useShoppingList';
-import { consumeItem, markItemUsedUp, moveItem, removeItem, restockItem, restoreItem } from '@/features/stock/itemActions';
+import { consumeItem, markItemUsedUp, moveItem, removeItem, restockItem, restoreItem, updateItemsKindCategory } from '@/features/stock/itemActions';
 import { unitLabel, useCategories, useUnits } from '@/features/stock/useStockLists';
 import { Events, notify } from '@/lib/eventBus';
 import { cn } from '@/lib/utils';
-import type { BinItem, ItemCheckout } from '@/types';
-import { ItemAmountDialog, ItemDetailsDialog, MoveItemDialog } from './ItemActionDialogs';
+import type { BinItem, ItemCheckout, ItemKind } from '@/types';
+import { ItemAmountDialog, MoveItemDialog } from './ItemActionDialogs';
+import { ItemBulkDialog } from './ItemBulkDialog';
+import { ItemDetailPanel } from './ItemDetailPanel';
 import { ItemListCheckoutRow } from './ItemListCheckoutRow';
 import { ItemListPagination } from './ItemListPagination';
 import { ItemListReadOnlyRow } from './ItemListReadOnlyRow';
@@ -57,6 +60,9 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
   const [amountDialog, setAmountDialog] = useState<{ itemId: string; mode: 'use' | 'restock' } | null>(null);
   const [moveItemId, setMoveItemId] = useState<string | null>(null);
   const [editItemId, setEditItemId] = useState<string | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkMode, setBulkMode] = useState<'kind' | 'category' | null>(null);
 
   const checkoutMap = useMemo(() => {
     const map = new Map<string, ItemCheckout>();
@@ -466,6 +472,35 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
   const moveItemRow = moveItemId ? effectiveItems.find((i) => i.id === moveItemId) : undefined;
   const editItemRow = editItemId ? effectiveItems.find((i) => i.id === editItemId) : undefined;
 
+  const canSelect = !readOnly && viewMode && displayItems.length >= 2;
+  const selectedItems = displayItems.filter((i) => selectedIds.has(i.id));
+
+  function toggleSelectMode() {
+    setSelectMode((v) => !v);
+    setSelectedIds(new Set());
+  }
+
+  function toggleSelected(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function handleBulkApply(patch: { kind?: ItemKind; categoryId?: string | null }) {
+    if (!binId) return;
+    const { updated, failed } = await updateItemsKindCategory(binId, selectedItems.map((i) => ({ id: i.id, name: i.name })), patch);
+    if (failed.length > 0) {
+      showToast({ message: `Updated ${updated}. Could not change: ${failed.join(', ')} (checked out items must be returned first).`, variant: 'error' });
+    } else {
+      showToast({ message: `Updated ${updated} ${updated === 1 ? 'item' : 'items'}` });
+    }
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  }
+
   return (
     <div>
       {!hideHeader && (
@@ -475,6 +510,21 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
             {checkouts.length > 0 && ` · ${checkouts.length} out`}
           </Label>
           {headerExtra && <span className="inline-flex items-center gap-1.5">{headerExtra}</span>}
+        </div>
+      )}
+
+      {canSelect && (
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" variant={selectMode ? 'secondary' : 'ghost'} onClick={toggleSelectMode}>
+            {selectMode ? 'Done' : 'Select'}
+          </Button>
+          {selectMode && (
+            <>
+              <span className="text-[13px] text-[var(--text-tertiary)]">{selectedIds.size} selected</span>
+              <Button type="button" size="sm" variant="outline" disabled={selectedIds.size === 0} onClick={() => setBulkMode('kind')}>Set kind</Button>
+              <Button type="button" size="sm" variant="outline" disabled={selectedIds.size === 0} onClick={() => setBulkMode('category')}>Set category</Button>
+            </>
+          )}
         </div>
       )}
 
@@ -548,6 +598,8 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
                         saved={savedIds.has(item.id)}
                         onStep={binId ? (delta) => handleStep(item.id, delta) : undefined}
                         onSave={(value, qty) => handleSaveEdit(item.id, value, qty)}
+                        onOpenDetails={binId ? () => setEditItemId(item.id) : undefined}
+                        selection={selectMode ? { checked: selectedIds.has(item.id), onToggle: () => toggleSelected(item.id) } : undefined}
                         menu={{
                           onUseOne: binId && stocked && (item.quantity ?? 0) > 0 ? () => handleUse(item.id, 1) : undefined,
                           onUseMany: binId && stocked && (item.quantity ?? 0) > 0 ? () => setAmountDialog({ itemId: item.id, mode: 'use' }) : undefined,
@@ -610,7 +662,14 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
             itemName={moveItemRow?.name ?? ''}
             onConfirm={(toBinId) => handleMoveTo(moveItemRow?.id ?? '', toBinId)}
           />
-          <ItemDetailsDialog
+          <ItemBulkDialog
+            open={bulkMode != null}
+            onOpenChange={(v) => { if (!v) setBulkMode(null); }}
+            mode={bulkMode ?? 'kind'}
+            count={selectedIds.size}
+            onConfirm={handleBulkApply}
+          />
+          <ItemDetailPanel
             open={editItemRow != null}
             onOpenChange={(v) => { if (!v) setEditItemId(null); }}
             binId={binId}

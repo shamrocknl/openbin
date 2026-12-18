@@ -47,6 +47,8 @@ export function ItemListActionMenu(props: ItemListActionMenuProps) {
       triggerClassName="shrink-0 flex items-center justify-center size-11 text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors aria-expanded:text-[var(--text-primary)]"
       menuClassName="min-w-[190px]"
     >
+      {onEdit && <MenuItem icon={Pencil} label="Edit details" onClick={onEdit} />}
+      {onEdit && <MenuDivider />}
       {onUseOne && <MenuItem icon={Minus} label="Use one" onClick={onUseOne} />}
       {onUseMany && <MenuItem icon={PackageMinus} label="Use…" onClick={onUseMany} />}
       {onRestock && <MenuItem icon={PackagePlus} label="Restock…" onClick={onRestock} />}
@@ -56,7 +58,6 @@ export function ItemListActionMenu(props: ItemListActionMenuProps) {
       {onUsedUp && <MenuItem icon={CircleSlash} label="Used up" onClick={onUsedUp} />}
       {onAddToList && <MenuItem icon={ListPlus} label="Add to shopping list" onClick={onAddToList} />}
       {onMove && <MenuItem icon={ArrowRightLeft} label="Move to…" onClick={onMove} />}
-      {onEdit && <MenuItem icon={Pencil} label="Edit details…" onClick={onEdit} />}
       {onRemove && <MenuItem icon={X} label="Remove" onClick={onRemove} />}
       <MenuDivider />
       <MenuItem icon={Trash2} label="Delete" onClick={onDelete} destructive />
