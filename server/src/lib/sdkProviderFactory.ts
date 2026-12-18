@@ -2,7 +2,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
-import type { LanguageModel } from 'ai';
+import { type LanguageModel, wrapLanguageModel } from 'ai';
 import type { AiProviderConfig } from './aiCaller.js';
 import { AiAnalysisError } from './aiErrors.js';
 
@@ -28,7 +28,20 @@ export function createSdkModel(config: AiProviderConfig, customFetch?: typeof gl
         baseURL: config.endpointUrl ?? undefined,
         fetch: customFetch,
       });
-      return provider(config.model);
+      // Newer Claude models reject temperature and top_p ("`temperature` is deprecated for
+      // this model"), so they are never sent to Anthropic, for any call.
+      return wrapLanguageModel({
+        model: provider(config.model),
+        middleware: {
+          specificationVersion: 'v3',
+          transformParams: async ({ params }) => ({
+            ...params,
+            temperature: undefined,
+            topP: undefined,
+            topK: undefined,
+          }),
+        },
+      });
     }
     case 'gemini': {
       const provider = createGoogleGenerativeAI({
