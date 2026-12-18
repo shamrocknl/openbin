@@ -189,6 +189,16 @@ export async function reinitialize(): Promise<DatabaseEngine> {
   return initialize();
 }
 
+/**
+ * Indexes on columns that migrations add. The schema files run on every start before the
+ * migrations, so on a database from before those columns existed an index there would fail.
+ */
+export const POST_MIGRATION_INDEXES = `
+  CREATE INDEX IF NOT EXISTS idx_bin_items_product ON bin_items(product_id);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_shopping_auto_unique
+    ON shopping_list_items(location_id, product_id) WHERE source = 'automatic';
+`;
+
 // ---------------------------------------------------------------------------
 // SQLite initialization
 // ---------------------------------------------------------------------------
@@ -209,6 +219,7 @@ async function runSqliteInit(): Promise<DatabaseEngine> {
   }
 
   runSqliteMigrations(db, migrations);
+  db.exec(POST_MIGRATION_INDEXES);
 
   const sqliteEngine = createSqliteEngine();
   await seedDefaultLists(sqliteEngine);
@@ -263,6 +274,7 @@ async function runPostgresInit(): Promise<DatabaseEngine> {
   await pool.query('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 
   await runPostgresMigrations(pool, migrations);
+  await pool.query(POST_MIGRATION_INDEXES);
 
   const pgEngine = createPostgresEngine();
   await seedDefaultLists(pgEngine);
