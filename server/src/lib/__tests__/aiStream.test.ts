@@ -90,3 +90,47 @@ describe('streamAiToWriter — provider options', () => {
     expect(args.providerOptions).toBeUndefined();
   });
 });
+
+describe('streamAiToWriter — rejected sampling parameters', () => {
+  const samplingError = Object.assign(new Error('`temperature` is deprecated for this model'), {
+    name: 'AI_APICallError',
+    statusCode: 400,
+  });
+
+  function failingStream() {
+    return {
+      textStream: (async function* () { if (samplingError) throw samplingError; yield ''; })(),
+      text: Promise.resolve(''),
+      output: Promise.resolve(undefined),
+    };
+  }
+
+  beforeEach(() => {
+    streamTextMock.mockReset();
+  });
+
+  it('retries once without temperature and topP when the provider rejects them', async () => {
+    streamTextMock.mockReturnValueOnce(failingStream()).mockReturnValueOnce(makeStreamResult());
+    const writeEvent = vi.fn();
+    const result = await streamAiToWriter(writeEvent, { modelId: 'claude-sonnet-5-5' } as never, {
+      system: 's', userContent: 'u', temperature: 0.2, topP: 0.9,
+    });
+    expect(result).toBe('{"ok":true}');
+    expect(streamTextMock).toHaveBeenCalledTimes(2);
+    const retryArgs = streamTextMock.mock.calls[1][0];
+    expect(retryArgs.temperature).toBeUndefined();
+    expect(retryArgs.topP).toBeUndefined();
+    expect(writeEvent).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+  });
+
+  it('reports the error when the retry fails too', async () => {
+    streamTextMock.mockImplementation(() => failingStream());
+    const writeEvent = vi.fn();
+    const result = await streamAiToWriter(writeEvent, { modelId: 'claude-sonnet-5-5' } as never, {
+      system: 's', userContent: 'u', temperature: 0.2,
+    });
+    expect(result).toBeNull();
+    expect(streamTextMock).toHaveBeenCalledTimes(2);
+    expect(writeEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', code: 'PROVIDER_ERROR' }));
+  });
+});
