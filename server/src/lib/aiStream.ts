@@ -131,7 +131,13 @@ async function streamOnce(
 ): Promise<string | null> {
   {
     const providerOptions = buildProviderOptions(model);
+    // streamText swallows provider errors into the stream and then fails with a generic
+    // "No output generated". Keep the real error so it can be reported and retried.
+    let streamError: unknown;
     const streamResult = streamText({
+      onError: ({ error }) => {
+        streamError ??= error;
+      },
       model,
       ...(opts.schema ? { output: Output.object({ schema: opts.schema }) } : {}),
       ...(providerOptions ? { providerOptions } : {}),
@@ -146,11 +152,16 @@ async function streamOnce(
       abortSignal: opts.abortSignal,
     });
 
-    for await (const delta of streamResult.textStream) {
-      writeEvent({ type: 'delta', text: delta });
+    let finalText: string;
+    try {
+      for await (const delta of streamResult.textStream) {
+        writeEvent({ type: 'delta', text: delta });
+      }
+      finalText = await streamResult.text;
+    } catch (err) {
+      throw streamError ?? err;
     }
-
-    let finalText = await streamResult.text;
+    if (streamError && !finalText.trim()) throw streamError;
 
     // When structured output is requested, prefer the validated output object.
     if (opts.schema) {
