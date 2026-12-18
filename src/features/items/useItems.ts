@@ -1,11 +1,9 @@
 import { useAuth } from '@/lib/auth';
 import { Events } from '@/lib/eventBus';
 import { usePaginatedList } from '@/lib/usePaginatedList';
+import type { BinItem } from '@/types';
 
-export interface ItemEntry {
-  id: string;
-  name: string;
-  quantity: number | null;
+export interface ItemEntry extends BinItem {
   bin_id: string;
   bin_name: string;
   bin_icon: string;

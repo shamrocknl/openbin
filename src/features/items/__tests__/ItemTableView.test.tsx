@@ -118,3 +118,27 @@ describe('ItemTableView selection', () => {
     expect(onSelect).toHaveBeenCalledWith('a', 0, false);
   });
 });
+
+describe('ItemTableView open item', () => {
+  it('opens the item instead of the bin when onOpenItem is set', () => {
+    const onOpenItem = vi.fn();
+    render(
+      <MemoryRouter>
+        <ItemTableView items={[makeItem()]} {...defaultProps} onOpenItem={onOpenItem} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('Hammer'));
+    expect(onOpenItem).toHaveBeenCalledWith(expect.objectContaining({ id: 'item-1' }));
+  });
+
+  it('keeps a separate link to the bin', () => {
+    const onOpenItem = vi.fn();
+    render(
+      <MemoryRouter>
+        <ItemTableView items={[makeItem()]} {...defaultProps} onOpenItem={onOpenItem} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open Tools' }));
+    expect(onOpenItem).not.toHaveBeenCalled();
+  });
+});

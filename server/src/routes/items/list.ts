@@ -70,8 +70,22 @@ router.get('/', asyncHandler(async (req, res) => {
     bin_name: string;
     bin_icon: string;
     bin_color: string;
+    kind: string;
+    category_id: string | null;
+    unit_id: string | null;
+    status: string;
+    size: string | null;
+    owner_user_id: string | null;
+    notes: string;
+    photo_id: string | null;
+    product_id: string | null;
+    expiry_date: string | null;
+    min_stock: number | null;
   }>(
-    `SELECT bi.id, bi.name, bi.quantity, bi.bin_id, b.name AS bin_name, b.icon AS bin_icon, b.color AS bin_color
+    `SELECT bi.id, bi.name, bi.quantity, bi.bin_id, b.name AS bin_name, b.icon AS bin_icon, b.color AS bin_color,
+            bi.kind, bi.category_id, bi.unit_id, bi.status, bi.size, bi.owner_user_id, bi.notes, bi.photo_id,
+            bi.product_id, bi.expiry_date,
+            (SELECT lm.min_stock FROM location_minimums lm WHERE lm.product_id = bi.product_id AND lm.location_id = b.location_id) AS min_stock
      ${baseQuery}
      ORDER BY ${orderBy}
      LIMIT $${params.length - 1} OFFSET $${params.length}`,
