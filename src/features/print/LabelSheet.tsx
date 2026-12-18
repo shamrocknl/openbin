@@ -19,9 +19,11 @@ interface LabelSheetProps {
   showBinCode?: boolean;
   textAlign?: 'left' | 'center';
   qrStyle?: QrStyleOptions;
+  fontScale?: number;
+  headerText?: string;
 }
 
-export function LabelSheet({ bins, format, labelDirection, showColorSwatch, iconSize, showQrCode, showBinName, showIcon, showBinCode, textAlign, qrStyle }: LabelSheetProps) {
+export function LabelSheet({ bins, format, labelDirection, showColorSwatch, iconSize, showQrCode, showBinName, showIcon, showBinCode, textAlign, qrStyle, fontScale, headerText }: LabelSheetProps) {
   const labelFormat = format ?? getLabelFormat(DEFAULT_LABEL_FORMAT);
   const qrPixelSize = Math.round(parseFloat(labelFormat.qrSize) * 150);
   const [qrMap, setQrMap] = useState<Map<string, string>>(new Map());
@@ -127,6 +129,8 @@ export function LabelSheet({ bins, format, labelDirection, showColorSwatch, icon
                   showIcon={showIcon}
                   showBinCode={showBinCode}
                   textAlign={textAlign}
+                  fontScale={fontScale}
+                  headerText={headerText}
                   bleed={bleed}
                 />
               );

@@ -58,10 +58,11 @@ function drawQrBlock(
   doc: JsPDF,
   p: DrawLabelParams,
   layout: LabelLayoutResult,
-  qrX: number,
+  blockX: number,
   qrY: number,
 ): void {
   if (!p.qrDataUrl) return;
+  const qrX = blockX + (p.qrBlockW - p.qrSize) / 2;
   doc.addImage(p.qrDataUrl, 'PNG', qrX, qrY, p.qrSize, p.qrSize);
 
   if (p.hasIcon) {
@@ -73,7 +74,7 @@ function drawQrBlock(
   }
 
   if (layout.codeUnderQr) {
-    drawCodeUnderQr(doc, p.bin.short_code, qrX, qrY + p.qrSize, p.qrSize, layout.qrCodeFontSizePt);
+    drawCodeUnderQr(doc, p.bin.short_code, blockX, qrY + p.qrSize, p.qrBlockW, layout.qrCodeFontSizePt);
   }
 }
 
@@ -119,9 +120,8 @@ export async function generateLabelPDF(params: GenerateLabelPDFParams): Promise<
       const cellX = marginLeft + col * (cellW + colGap);
       const cellY = marginTop + row * (cellH + rowGap);
       const contentX = cellX + padIn.left;
-      const contentY = cellY + padIn.top;
+      const cellContentY = cellY + padIn.top;
       const contentW = cellW - padIn.left - padIn.right;
-      const contentH = cellH - padIn.top - padIn.bottom;
 
       const qrDataUrl = qrMap.get(bin.id);
       const colorPreset = labelOptions.showColorSwatch && bin.color ? resolveColor(bin.color) : undefined;
@@ -138,7 +138,13 @@ export async function generateLabelPDF(params: GenerateLabelPDFParams): Promise<
         showIcon: labelOptions.showIcon,
         showBinCode: labelOptions.showBinCode,
         showColorSwatch: labelOptions.showColorSwatch,
+        codeScale: labelOptions.fontScale,
+        headerText: labelOptions.headerText,
       });
+
+      const headerH = layout.headerHeightPt / 72;
+      const contentY = cellContentY + headerH;
+      const contentH = cellH - padIn.top - padIn.bottom - headerH;
 
       if (layout.useColoredCell && colorPreset) {
         const bleed = computeCellBleed(format, row, col, rowsPerPage);
@@ -152,9 +158,22 @@ export async function generateLabelPDF(params: GenerateLabelPDFParams): Promise<
         );
       }
 
+      if (layout.headerText) {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(layout.headerFontSizePt);
+        const headerStr = truncateToWidth(doc, layout.headerText, contentW);
+        const centeredHeader = labelOptions.textAlign !== 'left';
+        doc.text(
+          headerStr,
+          centeredHeader ? contentX + contentW / 2 : contentX,
+          cellContentY + (layout.headerFontSizePt / 72) * 0.85,
+          { align: centeredHeader ? 'center' : 'left' },
+        );
+      }
+
       const p: DrawLabelParams = {
         bin, contentX, contentY, contentW, contentH,
-        qrSize: layout.qrSizePt / 72, qrDataUrl: (labelOptions.showQrCode && qrDataUrl) ? qrDataUrl : null,
+        qrSize: layout.qrSizePt / 72, qrBlockW: layout.qrBlockWidthPt / 72, qrDataUrl: (labelOptions.showQrCode && qrDataUrl) ? qrDataUrl : null,
         hasIcon: labelOptions.showIcon, iconMap, iconSizeIn,
         colorPreset, labelOptions, gapIn,
       };
@@ -177,6 +196,7 @@ interface DrawLabelParams {
   contentW: number;
   contentH: number;
   qrSize: number;
+  qrBlockW: number;
   qrDataUrl: string | null;
   hasIcon: boolean;
   iconMap: Map<string, string>;
@@ -216,14 +236,14 @@ function drawLandscapeLabel(doc: JsPDF, p: DrawLabelParams, layout: LabelLayoutR
   if (layout.mode === 'plain-qr' && p.qrDataUrl) {
     const blockH = p.qrSize + codeHeightIn;
     const textNaturalW = measureTextBlockWidth(doc, p, layout, layout.codeUnderQr);
-    const offsetX = isLeftAligned ? 0 : computeCenterOffset(p.contentW, p.qrSize, p.gapIn, textNaturalW);
+    const offsetX = isLeftAligned ? 0 : computeCenterOffset(p.contentW, p.qrBlockW, p.gapIn, textNaturalW);
     const baseX = p.contentX + offsetX;
     const blockY = p.contentY + (p.contentH - blockH) / 2;
 
     drawQrBlock(doc, p, layout, baseX, blockY);
 
-    const textX = baseX + p.qrSize + p.gapIn;
-    const textW = Math.min(textNaturalW, p.contentW - p.qrSize - p.gapIn);
+    const textX = baseX + p.qrBlockW + p.gapIn;
+    const textW = Math.min(textNaturalW, p.contentW - p.qrBlockW - p.gapIn);
     drawTextColumn(doc, p, layout, textX, textW, false, undefined, layout.codeUnderQr);
   } else {
     let leftBlockW = 0;
@@ -257,7 +277,7 @@ function drawPortraitLabel(doc: JsPDF, p: DrawLabelParams, layout: LabelLayoutRe
   const centered = !isLeftAligned;
 
   if (layout.mode === 'plain-qr' && p.qrDataUrl) {
-    const qrX = isLeftAligned ? p.contentX : p.contentX + (p.contentW - p.qrSize) / 2;
+    const qrX = isLeftAligned ? p.contentX : p.contentX + (p.contentW - p.qrBlockW) / 2;
 
     drawQrBlock(doc, p, layout, qrX, currentY);
     currentY += p.qrSize;

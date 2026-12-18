@@ -50,6 +50,8 @@ export interface LabelOptions {
   showIcon: boolean;
   showBinCode: boolean;
   showColorSwatch: boolean;
+  /** Free-text header printed at the top of each label (e.g. "OpenBin ID") */
+  headerText?: string;
 }
 
 export type PrintMode = 'labels' | 'names' | 'items' | 'dymo';
@@ -134,6 +136,7 @@ export const DEFAULT_LABEL_OPTIONS: LabelOptions = {
   showIcon: true,
   showBinCode: true,
   showColorSwatch: true,
+  headerText: '',
 };
 
 const DEFAULT_CUSTOM_STATE: CustomState = { customizing: false, overrides: {} };
@@ -159,6 +162,7 @@ export function mergeLoadedSettings(data: Partial<PrintSettings>): PrintSettings
     ...DEFAULT_PRINT_SETTINGS,
     ...data,
     printMode: printMode ?? 'labels',
+    labelOptions: { ...DEFAULT_LABEL_OPTIONS, ...(data.labelOptions ?? {}) },
     itemListOptions: { ...DEFAULT_ITEM_LIST_OPTIONS, ...(data.itemListOptions ?? {}) },
     nameCardOptions: { ...DEFAULT_NAME_CARD_OPTIONS, ...(data.nameCardOptions ?? {}) },
   };
