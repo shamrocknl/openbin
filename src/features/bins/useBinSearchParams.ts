@@ -37,10 +37,12 @@ function parseStatusParam(raw: string | null): BinFilters['status'] {
 function parseFiltersFromParams(params: URLSearchParams): BinFilters {
   const tagsRaw = params.get('tags');
   const areasRaw = params.get('areas');
+  const typesRaw = params.get('types');
   return {
     tags: tagsRaw ? tagsRaw.split(',').filter(Boolean) : [],
     tagMode: params.get('tag_mode') === 'all' ? 'all' : 'any',
     areas: areasRaw ? areasRaw.split(',').filter(Boolean) : [],
+    types: typesRaw ? typesRaw.split(',').filter(Boolean) : undefined,
     hasItems: params.get('has_items') === 'true',
     hasNotes: params.get('has_notes') === 'true',
     needsOrganizing: params.get('needs_organizing') === 'true' || undefined,
@@ -64,6 +66,7 @@ export function buildViewSearchParams(view: SavedView): string {
   if (f.tags.length > 0) params.set('tags', f.tags.join(','));
   if (f.tags.length >= 2 && f.tagMode === 'all') params.set('tag_mode', 'all');
   if (f.areas.length > 0) params.set('areas', f.areas.join(','));
+  if (f.types?.length) params.set('types', f.types.join(','));
   if (f.hasItems) params.set('has_items', 'true');
   if (f.hasNotes) params.set('has_notes', 'true');
   if (f.needsOrganizing) params.set('needs_organizing', 'true');
@@ -145,6 +148,7 @@ export function useBinSearchParams() {
     if (filters.tags.length > 0) params.set('tags', filters.tags.join(','));
     if (filters.tags.length >= 2 && filters.tagMode === 'all') params.set('tag_mode', 'all');
     if (filters.areas.length > 0) params.set('areas', filters.areas.join(','));
+    if (filters.types?.length) params.set('types', filters.types.join(','));
     if (filters.hasItems) params.set('has_items', 'true');
     if (filters.hasNotes) params.set('has_notes', 'true');
     if (filters.needsOrganizing) params.set('needs_organizing', 'true');

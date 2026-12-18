@@ -34,6 +34,8 @@ export interface BinFilters {
   tags: string[];
   tagMode: 'any' | 'all';
   areas: string[];
+  /** Bin type ids, or '__none__' for bins without a type. */
+  types?: string[];
   hasItems: boolean;
   hasNotes: boolean;
   needsOrganizing?: boolean;
@@ -57,6 +59,7 @@ export function countActiveFilters(f: BinFilters): number {
   let n = 0;
   if (f.tags.length) n++;
   if (f.areas.length) n++;
+  if (f.types?.length) n++;
   if (f.hasItems) n++;
   if (f.hasNotes) n++;
   if (f.unusedSince) n++;
@@ -132,6 +135,12 @@ export function useBinList(searchQuery?: string, sort: SortOption = 'updated', f
           bin.area_id ? areaSet.has(bin.area_id) : areaSet.has('__unassigned__')
         );
       }
+      if (filters.types?.length) {
+        const typeSet = new Set(filters.types);
+        filtered = filtered.filter((bin) =>
+          bin.type_id ? typeSet.has(bin.type_id) : typeSet.has('__none__')
+        );
+      }
       if (filters.hasItems) {
         filtered = filtered.filter((bin) => Array.isArray(bin.items) && bin.items.length > 0);
       }
@@ -200,6 +209,7 @@ function buildFilterParams(
       if (filters.tagMode === 'all') p.set('tag_mode', 'all');
     }
     if (filters.areas.length > 0) p.set('areas', filters.areas.join(','));
+    if (filters.types?.length) p.set('types', filters.types.join(','));
     if (filters.hasItems) p.set('has_items', 'true');
     if (filters.hasNotes) p.set('has_notes', 'true');
     if (filters.needsOrganizing) p.set('needs_organizing', 'true');

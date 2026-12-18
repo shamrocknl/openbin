@@ -3,7 +3,7 @@ import { useScanHistory } from '@/features/dashboard/scanHistory';
 import { BinUsageSection } from '@/features/usage/BinUsageSection';
 import { binLabel } from '@/lib/binLabel';
 import { resolveColor } from '@/lib/colorPalette';
-import { resolveIcon } from '@/lib/iconMap';
+import { resolveBinIcon } from '@/lib/iconMap';
 import { generateQRDataURL } from '@/lib/qr';
 import { relativeTime, sectionHeader, sectionHeaderRow } from '@/lib/utils';
 import type { Bin } from '@/types';
@@ -20,7 +20,7 @@ const QR_BG_FALLBACK = '#fff';
 const QR_GEN_SIZE = 540;
 
 export function BinDetailInformationTab({ bin }: BinDetailInformationTabProps) {
-  const Icon = resolveIcon(bin.icon);
+  const Icon = resolveBinIcon(bin);
   const colorPreset = useMemo(
     () => (bin.color ? resolveColor(bin.color) : null),
     [bin.color],

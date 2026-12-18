@@ -9,7 +9,7 @@ import { useToast } from '@/components/ui/toast';
 import { AiSetupDialog } from '@/features/ai/AiSetupDialog';
 import { useCheckouts } from '@/features/checkouts/useCheckouts';
 import { TourLauncher } from '@/features/tour/TourLauncher';
-import { resolveIcon } from '@/lib/iconMap';
+import { resolveBinIcon } from '@/lib/iconMap';
 import { useTerminology } from '@/lib/terminology';
 import { usePermissions } from '@/lib/usePermissions';
 import { usePlan } from '@/lib/usePlan';
@@ -107,7 +107,7 @@ export function BinDetailPage() {
     );
   }
 
-  const HeaderIcon = resolveIcon(bin.icon);
+  const HeaderIcon = resolveBinIcon(bin);
   const isInactive = bin.status === 'inactive';
 
   async function handleGenerateName() {
