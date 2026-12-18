@@ -231,6 +231,9 @@ export function BinDetailPage() {
         dictation={actions.dictation}
         canTranscribe={actions.canTranscribe}
         checkouts={checkouts}
+        suggestionMode={actions.addMode ? 'add' : 'replace'}
+        onAddFromPhotos={actions.handleAddFromPhotos}
+        isAnalyzing={actions.isAnalyzing}
         onApplySuggestions={actions.handleApplySuggestions}
         onClearSuggestions={actions.clearSuggestions}
       />

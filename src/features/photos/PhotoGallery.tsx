@@ -1,4 +1,4 @@
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Camera, Image as ImageIcon, Loader2, Trash2 } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -38,6 +38,7 @@ export function PhotoGallery({ binId, variant = 'card' }: PhotoGalleryProps) {
   const { photos } = usePhotos(binId);
   const { showToast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [photoToDelete, setPhotoToDelete] = useState<Photo | null>(null);
   const [uploadingCount, setUploadingCount] = useState(0);
@@ -61,6 +62,7 @@ export function PhotoGallery({ binId, variant = 'card' }: PhotoGalleryProps) {
     }
     if (imageFiles.length === 0) {
       if (inputRef.current) inputRef.current.value = '';
+      if (cameraRef.current) cameraRef.current.value = '';
       return;
     }
 
@@ -99,6 +101,7 @@ export function PhotoGallery({ binId, variant = 'card' }: PhotoGalleryProps) {
       });
     }
     if (inputRef.current) inputRef.current.value = '';
+    if (cameraRef.current) cameraRef.current.value = '';
   }, [binId, showToast]);
 
   const handleDelete = useCallback(async (photo: Photo) => {
@@ -156,27 +159,40 @@ export function PhotoGallery({ binId, variant = 'card' }: PhotoGalleryProps) {
             <Loader2 className="h-5 w-5 animate-spin text-[var(--text-tertiary)]" aria-hidden="true" />
           </output>
         ))}
-        {/* Add photo button */}
-        <Tooltip content={ACCEPTED_PHOTO_HINT}>
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            aria-label={`Add photo. Allowed types: ${ACCEPTED_PHOTO_HINT}.`}
-            className={cn(
-              'flex flex-col items-center justify-center w-20 h-20 flex-shrink-0 rounded-[var(--radius-sm)] border-2 border-dashed border-[var(--border-subtle)] text-[var(--text-tertiary)] transition-colors duration-150 hover:border-[var(--accent)] hover:text-[var(--accent)] snap-start',
-              focusRing,
-            )}
-          >
-            <Plus className="h-5 w-5" aria-hidden="true" />
-            <span className="mt-0.5 text-[11px] font-medium">Add Photo</span>
-          </button>
-        </Tooltip>
+        {/* Add photo buttons: take a photo, or pick existing ones */}
+        {[
+          { label: 'Camera', hint: 'Take a photo', Icon: Camera, ref: cameraRef },
+          { label: 'Photos', hint: `Choose from your photos (${ACCEPTED_PHOTO_HINT})`, Icon: ImageIcon, ref: inputRef },
+        ].map(({ label, hint, Icon, ref }) => (
+          <Tooltip key={label} content={hint}>
+            <button
+              type="button"
+              onClick={() => ref.current?.click()}
+              aria-label={label === 'Camera' ? 'Take a photo' : `Add photos from your library. Allowed types: ${ACCEPTED_PHOTO_HINT}.`}
+              className={cn(
+                'flex flex-col items-center justify-center w-20 h-20 flex-shrink-0 rounded-[var(--radius-sm)] border-2 border-dashed border-[var(--border-subtle)] text-[var(--text-tertiary)] transition-colors duration-150 hover:border-[var(--accent)] hover:text-[var(--accent)] snap-start',
+                focusRing,
+              )}
+            >
+              <Icon className="h-5 w-5" aria-hidden="true" />
+              <span className="mt-0.5 text-[11px] font-medium">{label}</span>
+            </button>
+          </Tooltip>
+        ))}
       </div>
       <input
         ref={inputRef}
         type="file"
         accept={ACCEPT_PHOTO_ATTR}
         multiple
+        className="hidden"
+        onChange={(e) => handleFiles(e.target.files)}
+      />
+      <input
+        ref={cameraRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
         className="hidden"
         onChange={(e) => handleFiles(e.target.files)}
       />

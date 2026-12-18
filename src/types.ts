@@ -373,6 +373,8 @@ export interface ApiKey {
 export interface AiSuggestedItem {
   name: string;
   quantity?: number | null;
+  /** YYYY-MM-DD, read from a printed expiry or best-before date in a photo. */
+  expiry_date?: string | null;
 }
 
 export interface AiSuggestions {
