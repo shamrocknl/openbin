@@ -149,9 +149,9 @@ export function BinDetailToolbar({
               if (e.key === 'Enter') { e.preventDefault(); commitName(); }
               if (e.key === 'Escape') { e.preventDefault(); setNameValue(bin.name); setEditingName(false); }
             }}
-            aria-label="Display name"
+            aria-label="Name"
             className="w-full min-w-0 bg-transparent text-[17px] font-semibold text-[var(--text-primary)] leading-tight border-b border-b-[var(--accent)] outline-none focus-visible:border-b-2 placeholder:text-[var(--text-tertiary)] placeholder:font-normal p-0"
-            placeholder="Display name (optional)"
+            placeholder="Add a name"
           />
           </div>
         ) : (
@@ -174,7 +174,7 @@ export function BinDetailToolbar({
                     'row-tight min-w-0 w-full cursor-text text-left bg-transparent outline-none rounded-[var(--radius-xs)] font-semibold',
                     focusRing,
                   )}
-                  aria-label={bin.name ? `Edit display name: ${bin.name}` : `Add a display name for ${bin.short_code}`}
+                  aria-label={bin.name ? `Edit name: ${bin.name}` : `Add a name for ${bin.short_code}`}
                 >
                   {inner}
                 </button>
