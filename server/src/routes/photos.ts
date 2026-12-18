@@ -145,6 +145,7 @@ router.delete('/:id', asyncHandler(async (req, res) => {
   const thumbPath = thumbResult.rows[0]?.thumb_path;
 
   await query('DELETE FROM photos WHERE id = $1', [id]);
+  await query('UPDATE bin_items SET photo_id = NULL WHERE photo_id = $1', [id]);
 
   invalidateOverLimitCache(req.user!.id);
 

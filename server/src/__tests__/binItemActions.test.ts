@@ -147,3 +147,32 @@ describe('shopping list purchase after Used up', () => {
     expect(after.body.items[0]).toMatchObject({ id: item.id, quantity: 1, status: 'in_stock' });
   });
 });
+
+describe('item notes and photo', () => {
+  it('stores notes and a photo of the same bin, rejects others', async () => {
+    const { token, bin, item } = await setup('durable', 1);
+    const put = await request(app).put(`/api/bins/${bin.id}/items/${item.id}`).set(auth(token)).send({ name: 'Batteries', notes: 'AA, in the red tin' });
+    expect(put.status).toBe(200);
+    expect(put.body.notes).toBe('AA, in the red tin');
+    const shown = await request(app).get(`/api/bins/${bin.id}`).set(auth(token));
+    expect(shown.body.items[0]).toMatchObject({ notes: 'AA, in the red tin', photo_id: null });
+
+    const bad = await request(app).put(`/api/bins/${bin.id}/items/${item.id}`).set(auth(token)).send({ name: 'Batteries', photoId: 'nope' });
+    expect(bad.status).toBe(422);
+
+    const tooLong = await request(app).put(`/api/bins/${bin.id}/items/${item.id}`).set(auth(token)).send({ name: 'Batteries', notes: 'x'.repeat(2001) });
+    expect(tooLong.status).toBe(422);
+
+    await query("INSERT INTO photos (id, bin_id, filename, mime_type, size, storage_path) VALUES ('ph1', $1, 'a.jpg', 'image/jpeg', 1, 'x/a.jpg')", [bin.id]);
+    const ok = await request(app).put(`/api/bins/${bin.id}/items/${item.id}`).set(auth(token)).send({ name: 'Batteries', photoId: 'ph1' });
+    expect(ok.body.photo_id).toBe('ph1');
+    const cleared = await request(app).put(`/api/bins/${bin.id}/items/${item.id}`).set(auth(token)).send({ name: 'Batteries', photoId: null });
+    expect(cleared.body.photo_id).toBeNull();
+
+    const cat = (await request(app).post('/api/categories').set(auth(token)).send({ name: `Cat-${Date.now()}` })).body;
+    const withCat = await request(app).put(`/api/bins/${bin.id}/items/${item.id}`).set(auth(token)).send({ name: 'Batteries', categoryId: cat.id });
+    expect(withCat.body.category_id).toBe(cat.id);
+    const noCat = await request(app).put(`/api/bins/${bin.id}/items/${item.id}`).set(auth(token)).send({ name: 'Batteries', categoryId: null });
+    expect(noCat.body.category_id).toBeNull();
+  });
+});

@@ -19,6 +19,8 @@ export interface ItemInput {
   unitId?: string | null;
   size?: string | null;
   ownerUserId?: string | null;
+  notes?: string;
+  photoId?: string | null;
 }
 
 export function isItemKind(value: unknown): value is ItemKindValue {
@@ -41,6 +43,11 @@ function optionalId(value: unknown, label: string): string | null | undefined {
   if (value === null || value === '') return null;
   if (typeof value !== 'string') throw new ValidationError(`${label} must be an id`);
   return value;
+}
+
+/** camelCase wins over snake_case; an explicit null is kept (it clears the field). */
+function pick(o: Record<string, unknown>, camel: string, snake: string): unknown {
+  return o[camel] !== undefined ? o[camel] : o[snake];
 }
 
 /**
@@ -66,11 +73,11 @@ export function parseItemInput(raw: unknown): ItemInput | null {
     if (!isItemKind(o.kind)) throw new ValidationError('kind must be durable, consumable or perishable');
     input.kind = o.kind;
   }
-  const categoryId = optionalId(o.categoryId ?? o.category_id, 'categoryId');
+  const categoryId = optionalId(pick(o, 'categoryId', 'category_id'), 'categoryId');
   if (categoryId !== undefined) input.categoryId = categoryId;
-  const unitId = optionalId(o.unitId ?? o.unit_id, 'unitId');
+  const unitId = optionalId(pick(o, 'unitId', 'unit_id'), 'unitId');
   if (unitId !== undefined) input.unitId = unitId;
-  const owner = optionalId(o.ownerUserId ?? o.owner_user_id, 'ownerUserId');
+  const owner = optionalId(pick(o, 'ownerUserId', 'owner_user_id'), 'ownerUserId');
   if (owner !== undefined) input.ownerUserId = owner;
   if (o.size !== undefined) {
     if (o.size !== null && typeof o.size !== 'string') throw new ValidationError('size must be text');
@@ -78,6 +85,13 @@ export function parseItemInput(raw: unknown): ItemInput | null {
     if (size.length > 40) throw new ValidationError('size must be 40 characters or fewer');
     input.size = size || null;
   }
+  if (o.notes !== undefined) {
+    if (typeof o.notes !== 'string') throw new ValidationError('notes must be text');
+    if (o.notes.length > 2000) throw new ValidationError('notes must be 2000 characters or fewer');
+    input.notes = o.notes;
+  }
+  const photoId = optionalId(pick(o, 'photoId', 'photo_id'), 'photoId');
+  if (photoId !== undefined) input.photoId = photoId;
   return input;
 }
 
