@@ -46,6 +46,8 @@ interface BinDetailTabsProps {
   aiEnabled: boolean;
   aiGated?: boolean;
   onUpgrade?: () => void;
+  onAddFromPhotos?: (files: File[]) => void;
+  isAnalyzing?: boolean;
   customFields: CustomField[];
   photos: Photo[];
   checkouts?: ItemCheckout[];
@@ -61,6 +63,8 @@ export function BinDetailTabs({
   aiEnabled,
   aiGated,
   onUpgrade,
+  onAddFromPhotos,
+  isAnalyzing,
   customFields,
   photos,
   checkouts,
@@ -129,6 +133,8 @@ export function BinDetailTabs({
             aiEnabled={aiEnabled}
             aiGated={aiGated}
             onUpgrade={onUpgrade}
+            onAddFromPhotos={onAddFromPhotos}
+            isAnalyzing={isAnalyzing}
             customFields={customFields}
             checkouts={checkouts}
           />

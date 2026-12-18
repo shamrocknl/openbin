@@ -84,6 +84,7 @@ export function sanitizePreviousResult(previousResult: Record<string, unknown>) 
         return {
           name: String(obj.name ?? '').slice(0, 500),
           ...(typeof obj.quantity === 'number' ? { quantity: obj.quantity } : {}),
+          ...(typeof obj.expiry_date === 'string' ? { expiry_date: obj.expiry_date.slice(0, 10) } : {}),
         };
       }
       return { name: String(i).slice(0, 500) };

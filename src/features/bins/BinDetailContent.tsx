@@ -27,9 +27,12 @@ interface BinDetailContentProps {
   photos: Photo[];
   activeLocationId: string | undefined;
   checkouts?: ItemCheckout[];
+  suggestionMode?: 'replace' | 'add';
+  onAddFromPhotos?: (files: File[]) => void;
+  isAnalyzing?: boolean;
   onApplySuggestions: (changes: Partial<{
     name: string;
-    items: { name: string; quantity?: number | null }[];
+    items: { name: string; quantity?: number | null; expiry_date?: string | null }[];
   }>) => void;
   onClearSuggestions: () => void;
 }
@@ -55,6 +58,9 @@ export function BinDetailContent({
   photos,
   activeLocationId,
   checkouts,
+  suggestionMode,
+  onAddFromPhotos,
+  isAnalyzing,
   onApplySuggestions,
   onClearSuggestions,
 }: BinDetailContentProps) {
@@ -82,6 +88,7 @@ export function BinDetailContent({
                 previousResult={previousResult}
                 currentName={bin.name}
                 currentItems={bin.items}
+                mode={suggestionMode}
                 onApply={onApplySuggestions}
                 onDismiss={onClearSuggestions}
               />
@@ -102,6 +109,8 @@ export function BinDetailContent({
           customFields={customFields}
           photos={photos}
           checkouts={checkouts}
+          onAddFromPhotos={onAddFromPhotos}
+          isAnalyzing={isAnalyzing}
         />
       </div>
 

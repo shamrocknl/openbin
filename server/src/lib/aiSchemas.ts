@@ -6,10 +6,20 @@ const AiItemSchema = z.object({
   quantity: z.number().nullable(),
 });
 
+/** Photo analysis also reads printed expiry dates. Must be present for strict output; null = none visible. */
+const AiPhotoItemSchema = AiItemSchema.extend({
+  expiry_date: z
+    .string()
+    .nullable()
+    .describe(
+      'Expiry or best-before date printed on the item, as YYYY-MM-DD, only when clearly readable (a month and year alone means the last day of that month). null when no date is visible.',
+    ),
+});
+
 /** Schema for image analysis results. */
 export const AiSuggestionsSchema = z.object({
   name: z.string(),
-  items: z.array(AiItemSchema),
+  items: z.array(AiPhotoItemSchema),
 });
 
 /** Schema for structure-text results. Used with generateObject() in structureText.ts. */

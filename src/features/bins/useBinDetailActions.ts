@@ -4,7 +4,8 @@ import { useToast } from '@/components/ui/toast';
 import { useAiSettings } from '@/features/ai/useAiSettings';
 import { useAiStream } from '@/features/ai/useAiStream';
 import { useLocationList } from '@/features/locations/useLocations';
-import { usePhotos } from '@/features/photos/usePhotos';
+import { compressImage } from '@/features/photos/compressImage';
+import { addPhoto, notifyPhotosChanged, usePhotos } from '@/features/photos/usePhotos';
 import { pinBin, unpinBin } from '@/features/pins/usePins';
 import { useAiEnabled } from '@/lib/aiToggle';
 import { isRecordingSupported } from '@/lib/audioRecorder';
@@ -13,7 +14,7 @@ import { useTerminology } from '@/lib/terminology';
 import { useDictation } from '@/lib/useDictation';
 import { usePermissions } from '@/lib/usePermissions';
 import type { AiSuggestions, Bin } from '@/types';
-import { addBin, deleteBin, moveBin, restoreBin, updateBin } from './useBins';
+import { addBin, addItemsToBin, deleteBin, moveBin, restoreBin, updateBin } from './useBins';
 import { useQuickAdd } from './useQuickAdd';
 
 export function useBinDetailActions(bin: Bin | null | undefined, id: string | undefined) {
@@ -29,12 +30,14 @@ export function useBinDetailActions(bin: Bin | null | undefined, id: string | un
 
   const { photos } = usePhotos(id);
   const { settings: aiSettings } = useAiSettings();
+  const [uploadingForAi, setUploadingForAi] = useState(false);
   const analyze = useAiStream<AiSuggestions>('/api/ai/analyze/stream', "Couldn't analyze the photo — try again");
   const reanalyze = useAiStream<AiSuggestions>('/api/ai/reanalyze/stream', "Couldn't reanalyze the photo — try again");
   const suggestions = analyze.result ?? reanalyze.result;
-  const isAnalyzing = analyze.isStreaming || reanalyze.isStreaming;
+  const isAnalyzing = analyze.isStreaming || reanalyze.isStreaming || uploadingForAi;
   const aiError = analyze.error ?? reanalyze.error;
-  const clearSuggestions = useCallback(() => { analyze.clear(); reanalyze.clear(); }, [analyze.clear, reanalyze.clear]);
+  const [addMode, setAddMode] = useState(false);
+  const clearSuggestions = useCallback(() => { analyze.clear(); reanalyze.clear(); setAddMode(false); }, [analyze.clear, reanalyze.clear]);
   const [lastSuggestions, setLastSuggestions] = useState<AiSuggestions | null>(null);
 
   const [moveOpen, setMoveOpen] = useState(false);
@@ -120,8 +123,48 @@ export function useBinDetailActions(bin: Bin | null | undefined, id: string | un
     }
   }
 
-  async function handleApplySuggestions(changes: Partial<{ name: string; items: { name: string; quantity?: number | null }[] }>) {
+  /** Take or choose photos, save them on this bin, and let the AI find items to add. Existing items stay. */
+  async function handleAddFromPhotos(files: File[]) {
+    if (!id || files.length === 0) return;
+    if (!aiSettings) {
+      setAiSetupOpen(true);
+      return;
+    }
+    setUploadingForAi(true);
+    try {
+      const photoIds: string[] = [];
+      for (const file of files.slice(0, 5)) {
+        const compressed = await compressImage(file);
+        photoIds.push(await addPhoto(id, new File([compressed], file.name, { type: compressed.type }), { silent: true }));
+      }
+      notifyPhotosChanged();
+      clearSuggestions();
+      setAddMode(true);
+      analyze.stream({ photoIds });
+    } catch {
+      showToast({ message: "Couldn't upload the photos — try again", variant: 'error' });
+    } finally {
+      setUploadingForAi(false);
+    }
+  }
+
+  async function handleApplySuggestions(changes: Partial<{ name: string; items: { name: string; quantity?: number | null; expiry_date?: string | null }[] }>) {
     if (!id || Object.keys(changes).length === 0) return;
+    if (addMode) {
+      try {
+        const items = (changes.items ?? []).map((i) => ({
+          name: i.name,
+          quantity: i.quantity ?? null,
+          ...(i.expiry_date ? { kind: 'perishable' as const, expiryDate: i.expiry_date } : {}),
+        }));
+        if (items.length > 0) await addItemsToBin(id, items);
+        clearSuggestions();
+        showToast({ message: `Added ${items.length} ${items.length === 1 ? 'item' : 'items'}` });
+      } catch {
+        showToast({ message: 'Failed to add items', variant: 'error' });
+      }
+      return;
+    }
     try {
       await updateBin(id, changes);
       if (suggestions) setLastSuggestions(suggestions);
@@ -180,6 +223,8 @@ export function useBinDetailActions(bin: Bin | null | undefined, id: string | un
     handleDelete,
     handleMove,
     handleAnalyzeClick,
+    handleAddFromPhotos,
+    addMode,
     handleApplySuggestions,
     handleDuplicate,
     handleTogglePin,

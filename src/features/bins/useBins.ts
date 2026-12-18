@@ -4,7 +4,7 @@ import { useAuth } from '@/lib/auth';
 import { Events, notify, useRefreshOn } from '@/lib/eventBus';
 import { useListData } from '@/lib/useListData';
 import { usePagedList } from '@/lib/usePagedList';
-import type { Bin, BinItem, BinVisibility } from '@/types';
+import type { Bin, BinItem, BinVisibility, ItemKind } from '@/types';
 
 /** Build a word-boundary regex from a raw search query */
 export function buildSearchRegex(query: string): RegExp {
@@ -351,7 +351,7 @@ export async function bulkCreateBins(options: {
   return result.results;
 }
 
-export async function addItemsToBin(binId: string, items: (string | { name: string; quantity?: number | null })[]): Promise<BinItem[]> {
+export async function addItemsToBin(binId: string, items: (string | { name: string; quantity?: number | null; kind?: ItemKind; expiryDate?: string })[]): Promise<BinItem[]> {
   const result = await apiFetch<{ items: BinItem[] }>(`/api/bins/${binId}/items`, {
     method: 'POST',
     body: { items },

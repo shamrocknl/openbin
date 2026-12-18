@@ -26,6 +26,8 @@ interface AiSuggestionsPanelProps {
   previousResult?: AiSuggestions | null;
   currentName: string;
   currentItems: BinItem[];
+  /** 'add' keeps what is in the bin and only offers items that are not there yet. */
+  mode?: 'replace' | 'add';
   onApply: (changes: AiSuggestionChanges) => void;
   onDismiss: () => void;
 }
@@ -35,22 +37,27 @@ export function AiSuggestionsPanel({
   previousResult,
   currentName,
   currentItems,
+  mode = 'replace',
   onApply,
   onDismiss,
 }: AiSuggestionsPanelProps) {
+  const isAdd = mode === 'add';
+  const known = new Set(currentItems.map((i) => i.name.trim().toLowerCase()));
+  const shownItems = isAdd ? suggestions.items.filter((i) => !known.has(i.name.trim().toLowerCase())) : suggestions.items;
+  const alreadyThere = suggestions.items.length - shownItems.length;
   const isReanalysis = !!previousResult;
   const nameDidChange = isReanalysis && nameChanged(previousResult, suggestions);
   const itemsDidChange = isReanalysis && itemsChanged(previousResult, suggestions);
   const [acceptName, setAcceptName] = useState(true);
   const [acceptItems, setAcceptItems] = useState(true);
 
-  const hasName = !!suggestions.name;
-  const hasItems = suggestions.items.length > 0;
+  const hasName = !isAdd && !!suggestions.name;
+  const hasItems = shownItems.length > 0;
 
   function handleApply() {
     const changes: AiSuggestionChanges = {};
     if (acceptName && hasName) changes.name = suggestions.name;
-    if (acceptItems && hasItems) changes.items = suggestions.items;
+    if (acceptItems && hasItems) changes.items = shownItems;
     onApply(changes);
   }
 
@@ -71,7 +78,7 @@ export function AiSuggestionsPanel({
             </div>
           ) : (
             <p className="text-[13px] text-[var(--text-tertiary)] mt-0.5">
-              Select which suggestions to apply to this bin.
+              {isAdd ? 'Items found in your photos. Existing items stay as they are.' : 'Select which suggestions to apply to this bin.'}
             </p>
           )}
         </div>
@@ -115,15 +122,21 @@ export function AiSuggestionsPanel({
                 )}
               </div>
               <ul className="mt-1 space-y-0.5">
-                {suggestions.items.map((item, i) => (
+                {shownItems.map((item, i) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: items may contain duplicates
                   <li key={i} className="text-[14px] text-[var(--text-primary)] flex items-start gap-1.5">
                     <span className="text-[var(--text-tertiary)]">•</span>
                     {item.quantity ? `${item.name} (×${item.quantity})` : item.name}
+                    {item.expiry_date && <span className="text-[12px] text-[var(--text-tertiary)]">expires {item.expiry_date}</span>}
                   </li>
                 ))}
               </ul>
-              {currentItems.length > 0 && (
+              {isAdd && alreadyThere > 0 && (
+                <p className="text-[12px] text-[var(--text-tertiary)] mt-1">
+                  {alreadyThere} already in this bin, skipped
+                </p>
+              )}
+              {!isAdd && currentItems.length > 0 && (
                 <p className="text-[12px] text-[var(--text-tertiary)] mt-1">
                   Will replace current {currentItems.length} item{currentItems.length !== 1 ? 's' : ''}
                 </p>
@@ -144,7 +157,7 @@ export function AiSuggestionsPanel({
             onClick={handleApply}
             disabled={!anySelected}
           >
-            Apply Selected
+            {isAdd ? `Add ${shownItems.length} ${shownItems.length === 1 ? 'item' : 'items'}` : 'Apply Selected'}
           </Button>
         </div>
       </CardContent>
