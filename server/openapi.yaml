@@ -535,6 +535,20 @@ components:
         is_pinned:
           type: boolean
           description: Whether the current user has pinned this bin
+        type_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Bin type from the shared bin types list (set with `typeId` on create and update)
+        type_name:
+          type: string
+          nullable: true
+        type_icon:
+          type: string
+          nullable: true
+        type_color:
+          type: string
+          nullable: true
 
     BinItem:
       type: object
@@ -546,8 +560,31 @@ components:
           type: string
         quantity:
           type: integer
+          minimum: 0
+          description: Current stock in this bin (whole number, default 1; 0 = out of stock)
+        kind:
+          type: string
+          enum: [durable, consumable, perishable]
+          description: Decides which actions apply. Durable items can be checked out; consumable and perishable items are used and restocked.
+        category_id:
+          type: string
+          format: uuid
           nullable: true
-          description: Optional quantity (null = not tracked)
+        unit_id:
+          type: string
+          format: uuid
+          nullable: true
+        status:
+          type: string
+          enum: [in_stock, out_of_stock]
+        size:
+          type: string
+          nullable: true
+          description: Free text, e.g. a clothes or shoe size
+        owner_user_id:
+          type: string
+          format: uuid
+          nullable: true
 
     BinVisibility:
       type: string
@@ -3738,10 +3775,10 @@ paths:
               properties:
                 quantity:
                   type: integer
-                  description: New quantity (0 or negative removes the item)
+                  description: New quantity (whole number, 0 keeps the item as out of stock)
       responses:
         '200':
-          description: Quantity updated or item removed
+          description: Quantity updated
           content:
             application/json:
               schema:
@@ -3751,8 +3788,9 @@ paths:
                     type: string
                   quantity:
                     type: integer
-                  removed:
-                    type: boolean
+                  status:
+                    type: string
+                    enum: [in_stock, out_of_stock]
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -4483,6 +4521,540 @@ paths:
   # ════════════════════════════════════════════════════════
   # Tag Colors
   # ════════════════════════════════════════════════════════
+  /bins/{id}/items/{itemId}/use:
+    post:
+      tags: [Bins]
+      summary: Use some of an item
+      description: Consumable and perishable items only. Lowers the quantity (never below 0); reaching 0 marks the item out of stock.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  minimum: 1
+                  default: 1
+      responses:
+        '200':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Not allowed for this item (for example Use on a durable item)
+
+  /bins/{id}/items/{itemId}/restock:
+    post:
+      tags: [Bins]
+      summary: Restock an item
+      description: Consumable and perishable items only. Raises the quantity and marks the item in stock.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  minimum: 1
+                  default: 1
+      responses:
+        '200':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Not allowed for this item (for example Use on a durable item)
+
+  /bins/{id}/items/{itemId}/used-up:
+    post:
+      tags: [Bins]
+      summary: Mark an item as used up
+      description: Sets the quantity to 0 (item stays in the bin as out of stock) and adds it to the location shopping list unless it is already there. The response carries shoppingListEntryId (null when it was already on the list).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Not allowed for this item (for example Use on a durable item)
+
+  /bins/{id}/items/{itemId}/remove:
+    post:
+      tags: [Bins]
+      summary: Remove an item, keeping history
+      description: Hides the item from the bin (soft delete). The history keeps a removed event. Use DELETE /bins/{id}/items/{itemId} to delete without history.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Not allowed for this item (for example Use on a durable item)
+
+  /bins/{id}/items/{itemId}/restore:
+    post:
+      tags: [Bins]
+      summary: Undo a remove
+      description: Brings back an item hidden with remove.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Not allowed for this item (for example Use on a durable item)
+
+  /bins/{id}/items/{itemId}/move:
+    post:
+      tags: [Bins]
+      summary: Move an item to another bin
+      description: Moves the item, with its kind, category and unit, to another bin the caller can edit, also at another location. Checked-out items must be returned first.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [toBinId]
+              properties:
+                toBinId:
+                  type: string
+      responses:
+        '200':
+          description: Done
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Not allowed for this item (for example Use on a durable item)
+
+  /bins/{id}/events:
+    get:
+      tags: [Bins]
+      summary: Item history of a bin
+      description: Added, used, restocked, used up, removed, moved and edited events, newest first.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 50
+            maximum: 200
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: History page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        item_id:
+                          type: string
+                          nullable: true
+                        item_name:
+                          type: string
+                        action:
+                          type: string
+                          enum: [added, used, restocked, used_up, removed, moved, edited]
+                        quantity_delta:
+                          type: integer
+                          nullable: true
+                        quantity_after:
+                          type: integer
+                          nullable: true
+                        detail:
+                          type: string
+                          nullable: true
+                        user_name:
+                          type: string
+                        created_at:
+                          type: string
+                  count:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /categories:
+    get:
+      tags: [Bins]
+      summary: List item categories
+      description: Maintained list of item categories (Food, Clothing, Tools). Shared by all locations. Each row carries how many items (or bins) use it.
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                  count:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Bins]
+      summary: Create one of item categories
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                color:
+                  type: string
+                icon:
+                  type: string
+      responses:
+        '201':
+          description: Created
+        '409':
+          description: A row with this name already exists
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /categories/{id}:
+    put:
+      tags: [Bins]
+      summary: Rename or change one of item categories
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                color:
+                  type: string
+                icon:
+                  type: string
+      responses:
+        '200':
+          description: Updated
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: A row with this name already exists
+    delete:
+      tags: [Bins]
+      summary: Delete one of item categories
+      description: Items or bins that used it become unset, or move to mergeInto when that is given.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: mergeInto
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /units:
+    get:
+      tags: [Bins]
+      summary: List units
+      description: Maintained list of units (pcs, pack, can). Shared by all locations. Each row carries how many items (or bins) use it.
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                  count:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Bins]
+      summary: Create one of units
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                abbreviation:
+                  type: string
+      responses:
+        '201':
+          description: Created
+        '409':
+          description: A row with this name already exists
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /units/{id}:
+    put:
+      tags: [Bins]
+      summary: Rename or change one of units
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                abbreviation:
+                  type: string
+      responses:
+        '200':
+          description: Updated
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: A row with this name already exists
+    delete:
+      tags: [Bins]
+      summary: Delete one of units
+      description: Items or bins that used it become unset, or move to mergeInto when that is given.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: mergeInto
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /bin-types:
+    get:
+      tags: [Bins]
+      summary: List bin types
+      description: Maintained list of bin types (Moving box, Pantry shelf). Shared by all locations. Each row carries how many items (or bins) use it.
+      responses:
+        '200':
+          description: List
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                  count:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Bins]
+      summary: Create one of bin types
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                icon:
+                  type: string
+                color:
+                  type: string
+                defaultItemKind:
+                  type: string
+                  enum: [durable, consumable, perishable]
+      responses:
+        '201':
+          description: Created
+        '409':
+          description: A row with this name already exists
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /bin-types/{id}:
+    put:
+      tags: [Bins]
+      summary: Rename or change one of bin types
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                icon:
+                  type: string
+                color:
+                  type: string
+                defaultItemKind:
+                  type: string
+                  enum: [durable, consumable, perishable]
+      responses:
+        '200':
+          description: Updated
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: A row with this name already exists
+    delete:
+      tags: [Bins]
+      summary: Delete one of bin types
+      description: Items or bins that used it become unset, or move to mergeInto when that is given.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: mergeInto
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /tag-colors:
     get:
       tags: [TagColors]

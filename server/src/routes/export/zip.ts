@@ -15,11 +15,14 @@ import {
   buildFieldIdToNameMap,
   type ExportArea,
   type ExportBin,
+  type ExportItem,
+  type ExportLists,
   type ExportLocationSettings,
   type ExportMember,
   type ExportPhoto,
   type ExportPinnedBin,
   type ExportSavedView,
+  fetchExportLists,
   fetchLocationBins,
   fetchLocationFieldDefs,
   fetchLocationMembers,
@@ -29,6 +32,7 @@ import {
   fetchLocationTagColors,
   fetchTrashedBins,
   loadBinPhotoMeta,
+  loadExportLookups,
   MAX_EXPORT_BINS,
   MAX_EXPORT_PHOTOS_PER_BIN,
   MAX_EXPORT_TOTAL_PHOTOS,
@@ -56,7 +60,9 @@ router.get('/locations/:id/export/zip', requireLocationMember(), requireExportAc
 
   const locationName = locationResult.rows[0].name;
   const userId = req.user!.id;
-  const [dbBins, trashedBinsRaw, tagColors, fieldDefs, fieldIdToName, areaPathMap, locationSettings, pinnedBins, savedViews, members] = await Promise.all([
+  const [dbBins, trashedBinsRaw, tagColors, fieldDefs, fieldIdToName, areaPathMap, locationSettings, pinnedBins, savedViews, members, lookups, lists] = await Promise.all([
+
+
     fetchLocationBins(locationId, userId),
     fetchTrashedBins(locationId, userId),
     fetchLocationTagColors(locationId),
@@ -67,6 +73,8 @@ router.get('/locations/:id/export/zip', requireLocationMember(), requireExportAc
     fetchLocationPinnedBins(locationId, userId),
     fetchLocationSavedViews(locationId, userId),
     fetchLocationMembers(locationId),
+    loadExportLookups(),
+    fetchExportLists(),
   ]);
 
   if (dbBins.length + trashedBinsRaw.length > MAX_EXPORT_BINS) {
@@ -107,14 +115,14 @@ router.get('/locations/:id/export/zip', requireLocationMember(), requireExportAc
   }
 
   for (const bin of dbBins) {
-    const entry: ZipBinEntry = { ...buildExportBinEntry(bin, fieldIdToName, areaPathMap), photos: [] };
+    const entry: ZipBinEntry = { ...buildExportBinEntry(bin, fieldIdToName, areaPathMap, { lookups }), photos: [] };
     await collectPhotos(bin.id, entry);
     bins.push(entry);
   }
 
   const trashedBinEntries: ZipBinEntry[] = [];
   for (const bin of trashedBinsRaw) {
-    const entry: ZipBinEntry = { ...buildExportBinEntry(bin, fieldIdToName, areaPathMap, { includeTrashed: true }), photos: [] };
+    const entry: ZipBinEntry = { ...buildExportBinEntry(bin, fieldIdToName, areaPathMap, { includeTrashed: true, lookups }), photos: [] };
     await collectPhotos(bin.id, entry);
     trashedBinEntries.push(entry);
   }
@@ -132,6 +140,7 @@ router.get('/locations/:id/export/zip', requireLocationMember(), requireExportAc
     photoCount: photosToInclude.length,
     areas: allAreaPaths.length > 0 ? allAreaPaths : undefined,
     tagColors: tagColors.length > 0 ? tagColors : undefined,
+    lists,
     customFieldDefinitions: fieldDefs.length > 0 ? fieldDefs : undefined,
     pinnedBins: pinnedBins.length > 0 ? pinnedBins : undefined,
     savedViews: savedViews.length > 0 ? savedViews : undefined,
@@ -204,6 +213,7 @@ router.post('/locations/:id/import/zip', importLimiter, zipUpload, requireLocati
     locationSettings?: ExportLocationSettings;
     areas?: ExportArea[];
     tagColors?: Array<{ tag: string; color: string }>;
+    lists?: ExportLists;
     customFieldDefinitions?: Array<{ name: string; position: number }>;
     pinnedBins?: ExportPinnedBin[];
     savedViews?: ExportSavedView[];
@@ -230,7 +240,8 @@ router.post('/locations/:id/import/zip', importLimiter, zipUpload, requireLocati
     id?: string;
     name: string;
     location?: string;
-    items?: Array<string | { name: string; quantity?: number | null }>;
+    items?: Array<string | ExportItem>;
+    type?: string;
     notes?: string;
     tags?: string[];
     icon?: string;
@@ -304,6 +315,7 @@ router.post('/locations/:id/import/zip', importLimiter, zipUpload, requireLocati
         name: bin.name,
         location: bin.location || '',
         items: bin.items || [],
+        type: bin.type,
         notes: bin.notes || '',
         tags: bin.tags || [],
         icon: bin.icon || '',
@@ -333,6 +345,7 @@ router.post('/locations/:id/import/zip', importLimiter, zipUpload, requireLocati
     bins: exportBins,
     trashedBins: exportTrashedBins,
     tagColors: manifest.tagColors,
+    lists: manifest.lists,
     customFieldDefinitions: manifest.customFieldDefinitions,
     locationSettings: manifest.locationSettings,
     areas: manifest.areas,
