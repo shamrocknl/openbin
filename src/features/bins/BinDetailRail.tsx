@@ -2,7 +2,6 @@ import { Check, Copy, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
-import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
 import { AreaPicker } from '@/features/areas/AreaPicker';
@@ -10,6 +9,7 @@ import { useTagStyle } from '@/features/tags/useTagStyle';
 import { useTerminology } from '@/lib/terminology';
 import { cn, focusRing, sectionHeader } from '@/lib/utils';
 import type { Bin } from '@/types';
+import { BinTypePicker } from './BinTypePicker';
 import { TagInput } from './TagInput';
 import type { useAutoSaveBin } from './useAutoSaveBin';
 import { VisibilityPicker } from './VisibilityPicker';
@@ -48,14 +48,6 @@ export function BinDetailRail({
   const t = useTerminology();
   const hasTags = bin.tags.length > 0;
 
-  // Notes — local state synced with external bin.notes changes (e.g. AI apply)
-  const [localNotes, setLocalNotes] = useState(bin.notes);
-  const prevNotes = useRef(bin.notes);
-  if (bin.notes !== prevNotes.current) {
-    prevNotes.current = bin.notes;
-    setLocalNotes(bin.notes);
-  }
-
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
@@ -78,28 +70,14 @@ export function BinDetailRail({
     <section className="flex flex-col gap-4">
       <h2 className="sr-only">Bin details</h2>
 
-      <div className={cn(META_FIELD, autoSave.savedFields.has('notes') && 'animate-save-flash')}>
-        <label htmlFor="detail-notes" className={sectionHeader}>Notes</label>
+      <div className={cn(META_FIELD, autoSave.savedFields.has('typeId') && 'animate-save-flash')}>
+        <span className={sectionHeader}>Type</span>
         {canEdit ? (
-          <Textarea
-            id="detail-notes"
-            value={localNotes}
-            onChange={(e) => {
-              const value = e.target.value;
-              setLocalNotes(value);
-              autoSave.saveNotes(value);
-            }}
-            maxLength={10000}
-            rows={1}
-            className="[field-sizing:content] text-[15px] leading-relaxed"
-            placeholder="Add notes..."
-          />
-        ) : bin.notes ? (
-          <p className="text-[15px] text-[var(--text-primary)] whitespace-pre-wrap leading-relaxed">
-            {bin.notes}
-          </p>
+          <BinTypePicker value={bin.type_id ?? null} onChange={(id) => autoSave.saveTypeId(id)} />
         ) : (
-          <p className="text-[15px] text-[var(--text-tertiary)]">No notes</p>
+          <p className="text-[15px] text-[var(--text-primary)]">
+            {bin.type_name || <span className="text-[var(--text-tertiary)]">No type</span>}
+          </p>
         )}
       </div>
 

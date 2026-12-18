@@ -8,6 +8,7 @@ import type { useAutoSaveBin } from '../useAutoSaveBin';
 vi.mock('@/lib/api', () => ({ apiFetch: vi.fn() }));
 vi.mock('@/lib/auth', () => ({ useAuth: vi.fn(() => ({ activeLocationId: 'loc-1', token: 't' })) }));
 vi.mock('@/features/areas/AreaPicker', () => ({ AreaPicker: () => <div>area-picker</div> }));
+vi.mock('../BinTypePicker', () => ({ BinTypePicker: () => <div>type-picker</div> }));
 vi.mock('../TagInput', () => ({ TagInput: () => <div>tag-input</div> }));
 vi.mock('../VisibilityPicker', () => ({ VisibilityPicker: () => <div>visibility-picker</div> }));
 vi.mock('@/features/tags/useTagStyle', () => ({ useTagStyle: vi.fn(() => () => ({})) }));
@@ -36,7 +37,7 @@ const baseProps = {
     saveAreaId: vi.fn(), saveTags: vi.fn(), saveVisibility: vi.fn(),
     saveName: vi.fn(), saveNotes: vi.fn(), saveIcon: vi.fn(),
     saveColor: vi.fn(), saveCardStyle: vi.fn(), saveCustomFields: vi.fn(),
-    saveStatus: vi.fn(),
+    saveStatus: vi.fn(), saveTypeId: vi.fn(),
     savedFields: new Set<string>(), savingFields: new Set<string>(),
   } as ReturnType<typeof useAutoSaveBin>,
 };

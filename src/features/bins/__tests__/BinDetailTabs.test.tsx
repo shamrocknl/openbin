@@ -11,6 +11,12 @@ vi.mock('../BinDetailContentsTab', () => ({
 vi.mock('../BinDetailFilesTab', () => ({
   BinDetailFilesTab: () => <div data-testid="tab-files">files</div>,
 }));
+vi.mock('../BinDetailNotesTab', () => ({
+  BinDetailNotesTab: () => <div data-testid="tab-notes">notes</div>,
+}));
+vi.mock('../BinDetailHistoryTab', () => ({
+  BinDetailHistoryTab: () => <div data-testid="tab-history">history</div>,
+}));
 vi.mock('../BinDetailInformationTab', () => ({
   BinDetailInformationTab: () => <div data-testid="tab-information">information</div>,
 }));
@@ -38,7 +44,7 @@ const baseProps = {
     saveName: vi.fn(), saveNotes: vi.fn(), saveTags: vi.fn(),
     saveAreaId: vi.fn(), saveIcon: vi.fn(), saveColor: vi.fn(),
     saveCardStyle: vi.fn(), saveVisibility: vi.fn(), saveCustomFields: vi.fn(),
-    saveStatus: vi.fn(),
+    saveStatus: vi.fn(), saveTypeId: vi.fn(),
   } as never,
 };
 
@@ -104,25 +110,25 @@ describe('BinDetailTabs', () => {
     const contents = screen.getByRole('tab', { name: /contents/i });
     contents.focus();
     fireEvent.keyDown(contents, { key: 'ArrowRight' });
-    expect(screen.getByTestId('tab-files')).toBeInTheDocument();
-    expect(localStorage.getItem('openbin-detail-tab')).toBe('files');
+    expect(screen.getByTestId('tab-notes')).toBeInTheDocument();
+    expect(localStorage.getItem('openbin-detail-tab')).toBe('notes');
   });
 
-  it('switches tabs via number key 2', () => {
-    render(<BinDetailTabs {...baseProps} />);
-    fireEvent.keyDown(window, { key: '2' });
-    expect(screen.getByTestId('tab-files')).toBeInTheDocument();
-  });
-
-  it('switches to Information tab via number key 3', () => {
+  it('switches tabs via number key 3', () => {
     render(<BinDetailTabs {...baseProps} />);
     fireEvent.keyDown(window, { key: '3' });
+    expect(screen.getByTestId('tab-files')).toBeInTheDocument();
+  });
+
+  it('switches to Information tab via number key 4', () => {
+    render(<BinDetailTabs {...baseProps} />);
+    fireEvent.keyDown(window, { key: '4' });
     expect(screen.getByTestId('tab-information')).toBeInTheDocument();
   });
 
-  it('does not bind number key 4 (no fourth tab)', () => {
+  it('does not bind number key 6 (no sixth tab)', () => {
     render(<BinDetailTabs {...baseProps} />);
-    fireEvent.keyDown(window, { key: '4' });
+    fireEvent.keyDown(window, { key: '6' });
     // Should remain on Contents
     expect(screen.getByTestId('tab-contents')).toBeInTheDocument();
   });

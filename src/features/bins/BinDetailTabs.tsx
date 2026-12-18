@@ -4,22 +4,26 @@ import type { useDictation } from '@/lib/useDictation';
 import type { Bin, CustomField, ItemCheckout, Photo } from '@/types';
 import { BinDetailContentsTab } from './BinDetailContentsTab';
 import { BinDetailFilesTab } from './BinDetailFilesTab';
+import { BinDetailHistoryTab } from './BinDetailHistoryTab';
 import { BinDetailInformationTab } from './BinDetailInformationTab';
+import { BinDetailNotesTab } from './BinDetailNotesTab';
 import type { useAutoSaveBin } from './useAutoSaveBin';
 import type { useQuickAdd } from './useQuickAdd';
 
-export type BinDetailTab = 'contents' | 'files' | 'information';
+export type BinDetailTab = 'contents' | 'notes' | 'files' | 'information' | 'history';
 
 const STORAGE_KEY = 'openbin-detail-tab';
 
 const TAB_OPTIONS: OptionGroupOption<BinDetailTab>[] = [
   { key: 'contents', label: 'Contents' },
+  { key: 'notes', label: 'Notes' },
   { key: 'files', label: 'Files' },
   { key: 'information', label: 'Info' },
+  { key: 'history', label: 'History' },
 ];
 
 function isTab(v: string | null): v is BinDetailTab {
-  return v === 'contents' || v === 'files' || v === 'information';
+  return v === 'contents' || v === 'notes' || v === 'files' || v === 'information' || v === 'history';
 }
 
 function readInitialTab(): BinDetailTab {
@@ -129,10 +133,12 @@ export function BinDetailTabs({
             checkouts={checkouts}
           />
         )}
+        {tab === 'notes' && <BinDetailNotesTab bin={bin} autoSave={autoSave} canEdit={canEdit} />}
         {tab === 'files' && (
           <BinDetailFilesTab binId={bin.id} photos={photos} canEdit={canEdit} />
         )}
         {tab === 'information' && <BinDetailInformationTab bin={bin} />}
+        {tab === 'history' && <BinDetailHistoryTab binId={bin.id} />}
       </div>
     </div>
   );
