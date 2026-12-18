@@ -134,3 +134,16 @@ describe('item actions', () => {
     expect(events.body.results.map((e: { action: string }) => e.action)).toEqual(expect.arrayContaining(['used', 'restocked']));
   });
 });
+
+describe('shopping list purchase after Used up', () => {
+  it('restocks the out-of-stock item instead of adding a duplicate', async () => {
+    const { token, bin, item } = await setup('consumable', 2);
+    const usedUp = await request(app).post(`/api/bins/${bin.id}/items/${item.id}/used-up`).set(auth(token)).send({});
+    const bought = await request(app).post(`/api/shopping-list/${usedUp.body.shoppingListEntryId}/purchase`).set(auth(token)).send({});
+    expect(bought.status).toBe(200);
+    expect(bought.body.restored.itemId).toBe(item.id);
+    const after = await request(app).get(`/api/bins/${bin.id}`).set(auth(token));
+    expect(after.body.items).toHaveLength(1);
+    expect(after.body.items[0]).toMatchObject({ id: item.id, quantity: 1, status: 'in_stock' });
+  });
+});
