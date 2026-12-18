@@ -3,6 +3,7 @@ import { generateUuid, query, withTransaction } from '../db.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { requireMemberOrAbove, verifyBinAccess } from '../lib/binAccess.js';
 import { NotFoundError, ValidationError } from '../lib/httpErrors.js';
+import { recordItemEvent } from '../lib/itemEvents.js';
 import { logRouteActivity } from '../lib/routeHelpers.js';
 import { authenticate } from '../middleware/auth.js';
 import { requireLocationMember } from '../middleware/locationAccess.js';
@@ -214,15 +215,34 @@ shoppingListRouter.post('/:id/purchase', asyncHandler(async (req, res) => {
         [row.origin_bin_id],
       );
       const nextPos = (posResult.rows[0]?.max_pos ?? -1) + 1;
-      const newItemId = generateUuid();
+      let newItemId = generateUuid();
       const nowIso = new Date().toISOString();
       const originBinId = row.origin_bin_id;
+      // An item that was "used up" stays in its bin at quantity 0: restock that one
+      // instead of adding a duplicate next to it.
+      const outOfStock = await query<{ id: string }>(
+        'SELECT id FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL AND quantity = 0 AND LOWER(name) = LOWER($2) ORDER BY position LIMIT 1',
+        [originBinId, row.name],
+      );
+      const existingId = outOfStock.rows[0]?.id;
       await withTransaction(async (txQuery) => {
-        await txQuery(
-          `INSERT INTO bin_items (id, bin_id, name, quantity, position, created_at, updated_at)
-           VALUES ($1, $2, $3, NULL, $4, $5, $6)`,
-          [newItemId, originBinId, row.name, nextPos, nowIso, nowIso],
-        );
+        if (existingId) {
+          newItemId = existingId;
+          await txQuery(
+            `UPDATE bin_items SET quantity = 1, status = 'in_stock', updated_at = $1 WHERE id = $2`,
+            [nowIso, existingId],
+          );
+          await recordItemEvent({
+            binId: originBinId, itemId: existingId, itemName: row.name, action: 'restocked',
+            quantityDelta: 1, quantityAfter: 1, detail: 'bought', userId,
+          }, txQuery);
+        } else {
+          await txQuery(
+            `INSERT INTO bin_items (id, bin_id, name, quantity, position, created_at, updated_at)
+             VALUES ($1, $2, $3, 1, $4, $5, $6)`,
+            [newItemId, originBinId, row.name, nextPos, nowIso, nowIso],
+          );
+        }
         await txQuery(`UPDATE bins SET updated_at = $1 WHERE id = $2`, [nowIso, originBinId]);
         await txQuery('DELETE FROM shopping_list_items WHERE id = $1', [id]);
       });

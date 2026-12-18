@@ -2,7 +2,7 @@ import { Check, Lock } from 'lucide-react';
 import React from 'react';
 import { Highlight } from '@/components/ui/highlight';
 import { binLabel } from '@/lib/binLabel';
-import { resolveIcon } from '@/lib/iconMap';
+import { resolveBinIcon } from '@/lib/iconMap';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import type { Bin } from '@/types';
@@ -38,7 +38,7 @@ export const BinCompactCard = React.memo(function BinCompactCard({
   isVisible,
 }: BinCompactCardProps) {
   const { theme } = useTheme();
-  const BinIcon = resolveIcon(bin.icon);
+  const BinIcon = resolveBinIcon(bin);
 
   const { renderProps, isPhoto, coverImageSrc, secondaryStyle, secondaryBorderStyle, iconStyle, nameStyle } =
     computeBinCardStyles(bin.color, bin.card_style, theme);

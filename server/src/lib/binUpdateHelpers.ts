@@ -2,6 +2,7 @@ import { d, generateUuid, isUniqueViolation, query, withTransaction } from '../d
 import { computeChanges } from './activityLog.js';
 import { fetchBinById } from './binQueries.js';
 import { replaceCustomFieldValues } from './customFieldHelpers.js';
+import { assertItemRefsExist, defaultKindForBin, type ItemInput, parseItemInput, statusForQuantity } from './itemFields.js';
 import { assertBinCreationAllowedTx } from './planGate.js';
 import { generateShortCode } from './shortCode.js';
 
@@ -15,6 +16,7 @@ export function buildBinSetClauses(fields: {
   cardStyle?: unknown;
   visibility?: unknown;
   status?: unknown;
+  typeId?: string | null;
 }): { setClauses: string[]; params: unknown[]; nextParamIdx: number } {
   const setClauses: string[] = [`updated_at = ${d.now()}`];
   const params: unknown[] = [];
@@ -57,6 +59,11 @@ export function buildBinSetClauses(fields: {
     params.push(fields.status);
   }
 
+  if (fields.typeId !== undefined) {
+    setClauses.push(`type_id = $${paramIdx++}`);
+    params.push(fields.typeId);
+  }
+
   return { setClauses, params, nextParamIdx: paramIdx };
 }
 
@@ -65,30 +72,76 @@ export interface ItemChanges {
   items_removed?: { old: string[]; new: null };
 }
 
+interface ExistingItemRow {
+  id: string;
+  name: string;
+  quantity: number | null;
+  kind: string;
+  category_id: string | null;
+  unit_id: string | null;
+  size: string | null;
+  owner_user_id: string | null;
+}
+
+/**
+ * Replace a bin's item list with `newItems`, keeping what the caller did not mention.
+ * An incoming item is matched to an existing one by `id`, otherwise by name (each existing
+ * row is used once). Matched rows are updated in place, so their checkouts, kind, category,
+ * unit, size and owner survive; unmatched existing rows are deleted; the rest are inserted.
+ */
 export async function replaceBinItems(binId: string, newItems: unknown[]): Promise<ItemChanges | null> {
-  const oldItemsResult = await query<{ name: string }>(
-    'SELECT name FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL ORDER BY position',
-    [binId]
+  const inputs: Array<{ input: ItemInput; position: number }> = [];
+  newItems.forEach((raw, position) => {
+    const input = parseItemInput(raw);
+    if (input) inputs.push({ input, position });
+  });
+  await assertItemRefsExist(inputs.map((i) => i.input));
+
+  const existing = await query<ExistingItemRow>(
+    'SELECT id, name, quantity, kind, category_id, unit_id, size, owner_user_id FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL ORDER BY position',
+    [binId],
   );
-  const oldItemNames = oldItemsResult.rows.map((r) => r.name);
+  const oldItemNames = existing.rows.map((r) => r.name);
+  const defaultKind = await defaultKindForBin(binId);
 
   await withTransaction(async (tx) => {
-    await tx('DELETE FROM bin_items WHERE bin_id = $1', [binId]);
-    for (let i = 0; i < newItems.length; i++) {
-      const item = newItems[i];
-      const itemName = typeof item === 'string' ? item : (item as { name: string }).name;
-      const itemQty = typeof item === 'object' && item !== null ? ((item as { quantity?: number | null }).quantity ?? null) : null;
-      if (!itemName) continue;
-      await tx(
-        'INSERT INTO bin_items (id, bin_id, name, quantity, position) VALUES ($1, $2, $3, $4, $5)',
-        [generateUuid(), binId, itemName, itemQty, i],
-      );
+    const unused = new Map(existing.rows.map((r) => [r.id, r]));
+    const byName = (name: string) => {
+      const lower = name.toLowerCase();
+      for (const row of unused.values()) if (row.name.toLowerCase() === lower) return row;
+      return undefined;
+    };
+
+    for (const { input, position } of inputs) {
+      const match = (input.id && unused.get(input.id)) || byName(input.name);
+      if (match) {
+        unused.delete(match.id);
+        const quantity = input.quantity ?? match.quantity ?? 1;
+        await tx(
+          `UPDATE bin_items SET name = $1, quantity = $2, status = $3, kind = $4, category_id = $5, unit_id = $6, size = $7, owner_user_id = $8, position = $9, updated_at = ${d.now()} WHERE id = $10`,
+          [
+            input.name,
+            quantity,
+            statusForQuantity(quantity),
+            input.kind ?? match.kind,
+            input.categoryId === undefined ? match.category_id : input.categoryId,
+            input.unitId === undefined ? match.unit_id : input.unitId,
+            input.size === undefined ? match.size : input.size,
+            input.ownerUserId === undefined ? match.owner_user_id : input.ownerUserId,
+            position,
+            match.id,
+          ],
+        );
+      } else {
+        await insertBinItem(tx, binId, input, position, defaultKind);
+      }
+    }
+    for (const row of unused.values()) {
+      await tx('DELETE FROM bin_items WHERE id = $1', [row.id]);
     }
   });
 
-  const newItemNames = newItems.map((item) =>
-    typeof item === 'string' ? item : (item as { name: string }).name
-  );
+  const newItemNames = inputs.map((i) => i.input.name);
   const added = newItemNames.filter((n: string) => !oldItemNames.includes(n));
   const removed = oldItemNames.filter((n) => !newItemNames.includes(n));
 
@@ -98,6 +151,24 @@ export async function replaceBinItems(binId: string, newItems: unknown[]): Promi
   if (added.length > 0) changes.items_added = { old: null, new: added };
   if (removed.length > 0) changes.items_removed = { old: removed, new: null };
   return changes;
+}
+
+/** Insert one item row. Quantity defaults to 1 and kind to the bin type's default. */
+export async function insertBinItem(
+  tx: (sql: string, params?: unknown[]) => Promise<unknown>,
+  binId: string,
+  input: ItemInput,
+  position: number,
+  defaultKind: string,
+): Promise<{ id: string; quantity: number }> {
+  const id = generateUuid();
+  const quantity = input.quantity ?? 1;
+  await tx(
+    `INSERT INTO bin_items (id, bin_id, name, quantity, status, kind, category_id, unit_id, size, owner_user_id, position)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    [id, binId, input.name, quantity, statusForQuantity(quantity), input.kind ?? defaultKind, input.categoryId ?? null, input.unitId ?? null, input.size ?? null, input.ownerUserId ?? null, position],
+  );
+  return { id, quantity };
 }
 
 export async function resolveAreaNameChanges(
@@ -125,7 +196,7 @@ export async function resolveAreaNameChanges(
  */
 export async function buildBinUpdateDiff(
   oldBin: Record<string, unknown>,
-  updates: { name?: unknown; areaId?: unknown; notes?: unknown; tags?: unknown; icon?: unknown; color?: unknown; cardStyle?: unknown; visibility?: unknown; status?: unknown; customFields?: Record<string, string> },
+  updates: { name?: unknown; areaId?: unknown; notes?: unknown; tags?: unknown; icon?: unknown; color?: unknown; cardStyle?: unknown; visibility?: unknown; status?: unknown; typeId?: string | null; customFields?: Record<string, string> },
   itemChanges: ItemChanges | null,
 ): Promise<Record<string, { old: unknown; new: unknown }> | null> {
   const newObj: Record<string, unknown> = {};
@@ -138,6 +209,7 @@ export async function buildBinUpdateDiff(
   if (updates.cardStyle !== undefined) newObj.card_style = updates.cardStyle;
   if (updates.visibility !== undefined) newObj.visibility = updates.visibility;
   if (updates.status !== undefined) newObj.status = updates.status;
+  if (updates.typeId !== undefined) newObj.type_id = updates.typeId;
 
   const binFieldChanges = computeChanges(oldBin, newObj, Object.keys(newObj));
 
@@ -164,6 +236,7 @@ export interface InsertBinFields {
   visibility: string;
   /** 'active' (default) or 'inactive' */
   status?: string;
+  typeId?: string | null;
   items: unknown[];
   customFields?: Record<string, string>;
 }
@@ -191,23 +264,17 @@ export async function insertBinWithItems(fields: InsertBinFields, assertLimitUse
         }
 
         await tx(
-          `INSERT INTO bins (id, short_code, location_id, name, area_id, notes, tags, icon, color, card_style, created_by, visibility, status)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-          [binId, shortCode, fields.locationId, (fields.name ?? '').trim(), fields.areaId, fields.notes, fields.tags, fields.icon, fields.color, fields.cardStyle, fields.createdBy, fields.visibility, fields.status ?? 'active']
+          `INSERT INTO bins (id, short_code, location_id, name, area_id, notes, tags, icon, color, card_style, created_by, visibility, status, type_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+          [binId, shortCode, fields.locationId, (fields.name ?? '').trim(), fields.areaId, fields.notes, fields.tags, fields.icon, fields.color, fields.cardStyle, fields.createdBy, fields.visibility, fields.status ?? 'active', fields.typeId ?? null]
         );
 
         // Insert items
-        for (let i = 0; i < fields.items.length; i++) {
-          const item = fields.items[i];
-          const itemName = typeof item === 'string' ? item : (item as { name: string })?.name;
-          if (!itemName) continue;
-          const itemQty = typeof item === 'object' && item !== null
-            ? ((item as { quantity?: number | null }).quantity ?? null)
-            : null;
-          await tx(
-            'INSERT INTO bin_items (id, bin_id, name, quantity, position) VALUES ($1, $2, $3, $4, $5)',
-            [generateUuid(), binId, itemName, itemQty, i]
-          );
+        const inputs = fields.items.map((raw) => parseItemInput(raw)).filter((i): i is ItemInput => i !== null);
+        await assertItemRefsExist(inputs, tx as never);
+        const defaultKind = await defaultKindForBin(binId, tx as never);
+        for (let i = 0; i < inputs.length; i++) {
+          await insertBinItem(tx, binId, inputs[i], i, defaultKind);
         }
 
         // Insert custom field values

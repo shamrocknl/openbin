@@ -88,6 +88,9 @@ const EESubscriptionSection = __EE__
 
 
 
+const ListsPage = lazyWithRetry(() =>
+  import('@/features/stock/ListsPage').then((m) => ({ default: m.ListsPage }))
+);
 const TagsPage = lazyWithRetry(() =>
   import('@/features/tags/TagsPage').then((m) => ({ default: m.TagsPage }))
 );
@@ -429,6 +432,7 @@ export default function App() {
                   <Route path="trash" element={<TrashPage />} />
                   <Route path="about" element={<AboutSection />} />
                 </Route>
+                <Route path="/lists" element={<RouteWithBoundary><ListsPage /></RouteWithBoundary>} />
                 <Route path="/tags" element={<RouteWithBoundary><TagsPage /></RouteWithBoundary>} />
                 <Route path="/items" element={<RouteWithBoundary><ItemsPage /></RouteWithBoundary>} />
                 <Route path="/checkouts" element={<RouteWithBoundary><CheckoutsPage /></RouteWithBoundary>} />

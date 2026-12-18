@@ -12,7 +12,10 @@ const AVAILABLE_ICONS = [
 ];
 
 function formatItem(item: { name: string; quantity?: number | null; checked_out_by?: string }): string {
-  const base = item.quantity ? `${item.name} (×${item.quantity})` : item.name;
+  // Quantity 1 is the default and stays implicit; 0 means the item is kept but out of stock.
+  const base = item.quantity === 0
+    ? `${item.name} (out of stock)`
+    : item.quantity && item.quantity !== 1 ? `${item.name} (×${item.quantity})` : item.name;
   return item.checked_out_by ? `${base} (checked out by ${item.checked_out_by})` : base;
 }
 

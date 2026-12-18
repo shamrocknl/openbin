@@ -8,10 +8,12 @@ import {
   buildFieldIdToNameMap,
   type ExportArea,
   type ExportBin,
+  type ExportLists,
   type ExportLocationSettings,
   type ExportMember,
   type ExportPinnedBin,
   type ExportSavedView,
+  fetchExportLists,
   fetchLocationBins,
   fetchLocationFieldDefs,
   fetchLocationMembers,
@@ -21,6 +23,7 @@ import {
   fetchLocationTagColors,
   fetchTrashedBins,
   loadBinPhotosBase64,
+  loadExportLookups,
   MAX_EXPORT_BINS,
   MAX_EXPORT_PHOTOS_PER_BIN,
   MAX_EXPORT_TOTAL_PHOTOS,
@@ -47,7 +50,9 @@ router.get('/locations/:id/export', requireLocationMember(), requireExportAccess
 
   const locationName = locationResult.rows[0].name;
   const userId = req.user!.id;
-  const [bins, trashedBinsRaw, tagColors, fieldDefs, fieldIdToName, areaPathMap, locationSettings, pinnedBins, savedViews, members] = await Promise.all([
+  const [bins, trashedBinsRaw, tagColors, fieldDefs, fieldIdToName, areaPathMap, locationSettings, pinnedBins, savedViews, members, lookups, lists] = await Promise.all([
+
+
     fetchLocationBins(locationId, userId),
     fetchTrashedBins(locationId, userId),
     fetchLocationTagColors(locationId),
@@ -58,6 +63,8 @@ router.get('/locations/:id/export', requireLocationMember(), requireExportAccess
     fetchLocationPinnedBins(locationId, userId),
     fetchLocationSavedViews(locationId, userId),
     fetchLocationMembers(locationId),
+    loadExportLookups(),
+    fetchExportLists(),
   ]);
 
   if (bins.length + trashedBinsRaw.length > MAX_EXPORT_BINS) {
@@ -81,7 +88,7 @@ router.get('/locations/:id/export', requireLocationMember(), requireExportAccess
     res.write(`,"${key}":[`);
     for (let i = 0; i < rows.length; i++) {
       if (i > 0) res.write(',');
-      const entry = buildExportBinEntry(rows[i], fieldIdToName, areaPathMap, opts);
+      const entry = buildExportBinEntry(rows[i], fieldIdToName, areaPathMap, { ...opts, lookups });
       if (totalPhotosStreamed < MAX_EXPORT_TOTAL_PHOTOS) {
         let photos = await loadBinPhotosBase64(rows[i].id);
         if (photos.length > MAX_EXPORT_PHOTOS_PER_BIN) {
@@ -109,6 +116,7 @@ router.get('/locations/:id/export', requireLocationMember(), requireExportAccess
   // Remaining fields are small metadata — safe to buffer
   const allAreaPaths: ExportArea[] = Array.from(areaPathMap.values()).map(a => ({ path: a.path, createdBy: a.createdBy || undefined }));
   if (allAreaPaths.length > 0) res.write(`,"areas":${JSON.stringify(allAreaPaths)}`);
+  if (lists) res.write(`,"lists":${JSON.stringify(lists)}`);
   if (tagColors.length > 0) res.write(`,"tagColors":${JSON.stringify(tagColors)}`);
   if (fieldDefs.length > 0) res.write(`,"customFieldDefinitions":${JSON.stringify(fieldDefs)}`);
   if (pinnedBins.length > 0) res.write(`,"pinnedBins":${JSON.stringify(pinnedBins)}`);
@@ -124,8 +132,9 @@ router.post('/locations/:id/import', importLimiter, express.json({ limit: '50mb'
   await requireMemberOrAbove(locationId, req.user!.id, 'import JSON');
   const {
     bins, trashedBins, mode, tagColors, customFieldDefinitions,
-    locationSettings, areas, pinnedBins, savedViews, members, dryRun,
+    locationSettings, areas, pinnedBins, savedViews, members, dryRun, lists,
   } = req.body as {
+    lists?: ExportLists;
     bins: ExportBin[];
     trashedBins?: ExportBin[];
     mode: 'merge' | 'replace';
@@ -163,6 +172,7 @@ router.post('/locations/:id/import', importLimiter, express.json({ limit: '50mb'
     bins,
     trashedBins,
     tagColors,
+    lists,
     customFieldDefinitions,
     locationSettings,
     areas,

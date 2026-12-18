@@ -208,7 +208,7 @@ async function createBins(
       const itemName = typeof item === 'string' ? item : item.name;
       const itemQuantity = typeof item === 'string' ? null : item.quantity;
       await tx(
-        'INSERT INTO bin_items (id, bin_id, name, quantity, position) VALUES ($1, $2, $3, $4, $5)',
+        'INSERT INTO bin_items (id, bin_id, name, quantity, position) VALUES ($1, $2, $3, COALESCE($4, 1), $5)',
         [generateUuid(), binId, itemName, itemQuantity, i],
       );
     }
@@ -255,7 +255,7 @@ async function createTrashedBins(
       const itemName = typeof item === 'string' ? item : item.name;
       const itemQuantity = typeof item === 'string' ? null : item.quantity;
       await tx(
-        'INSERT INTO bin_items (id, bin_id, name, quantity, position) VALUES ($1, $2, $3, $4, $5)',
+        'INSERT INTO bin_items (id, bin_id, name, quantity, position) VALUES ($1, $2, $3, COALESCE($4, 1), $5)',
         [generateUuid(), binId, itemName, itemQuantity, j],
       );
     }

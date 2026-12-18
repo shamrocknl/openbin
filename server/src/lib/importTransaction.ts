@@ -4,11 +4,13 @@ import { validateBinFields } from './binValidation.js';
 import {
   type ExportArea,
   type ExportBin,
+  type ExportLists,
   type ExportLocationSettings,
   type ExportMember,
   type ExportPinnedBin,
   type ExportSavedView,
   importAreas,
+  importExportLists,
   importLocationSettings,
   importMembers,
   importPhotos,
@@ -22,6 +24,7 @@ import {
   resolveArea,
   resolveCreatedBy,
   resolveCustomFieldDefs,
+  resolveListIdByName,
 } from './exportHelpers.js';
 import { ForbiddenError, PlanRestrictedError } from './httpErrors.js';
 import { getUserBinCount, getUserFeatures } from './planGate.js';
@@ -47,6 +50,7 @@ export interface FullImportParams {
   bins: ExportBin[];
   trashedBins?: ExportBin[];
   tagColors?: Array<{ tag: string; color: string }>;
+  lists?: ExportLists;
   customFieldDefinitions?: Array<{ name: string; position: number }>;
   locationSettings?: ExportLocationSettings;
   areas?: ExportArea[];
@@ -147,7 +151,7 @@ export async function lookupArea(locationId: string, areaPath: string): Promise<
 export async function executeFullImportTransaction(params: FullImportParams): Promise<FullImportResult> {
   const {
     locationId, userId, isAdmin, importMode,
-    bins, trashedBins, tagColors, customFieldDefinitions,
+    bins, trashedBins, tagColors, customFieldDefinitions, lists,
     locationSettings, areas, pinnedBins, savedViews, members,
   } = params;
 
@@ -198,6 +202,11 @@ export async function executeFullImportTransaction(params: FullImportParams): Pr
       membersImported = await importMembers(locationId, members, tx);
     }
 
+    // 3b. Shared lists (categories, units, bin types), before bins and items refer to them
+    if (lists && typeof lists === 'object') {
+      await importExportLists(lists, tx);
+    }
+
     // 4. Tag colors
     if (tagColors && Array.isArray(tagColors)) {
       await importTagColors(locationId, tagColors, tx);
@@ -217,6 +226,7 @@ export async function executeFullImportTransaction(params: FullImportParams): Pr
 
     // Helper to import a single bin
     const oldToNewBinId = new Map<string, string>();
+    const listCache = new Map<string, string>();
 
     async function importSingleBin(bin: ExportBin, opts?: { deletedAt?: string | null }): Promise<boolean> {
       validateBinName(bin.name);
@@ -244,6 +254,7 @@ export async function executeFullImportTransaction(params: FullImportParams): Pr
       }
 
       const resolvedCreatedBy = await resolveCreatedBy(bin.createdBy, locationId, userId, tx);
+      const typeId = bin.type?.trim() ? await resolveListIdByName('bin_types', bin.type, listCache, tx) : null;
       const binId = await insertBinWithShortCode(locationId, {
         name: bin.name,
         notes: bin.notes || '',
@@ -254,6 +265,7 @@ export async function executeFullImportTransaction(params: FullImportParams): Pr
         visibility: bin.visibility,
         // Inactive bins must be contentless; anything with items imports as active.
         status: bin.status === 'inactive' && (!bin.items || bin.items.length === 0) ? 'inactive' : 'active',
+        typeId,
         customFields: resolvedCustomFields,
         shortCode: bin.shortCode,
         deletedAt: opts?.deletedAt,

@@ -5,22 +5,28 @@ import { type SortDirection, SortHeader } from '@/components/ui/sort-header';
 import { useToast } from '@/components/ui/toast';
 import { checkoutItem, returnItem } from '@/features/checkouts/useCheckouts';
 import { addItemsToShoppingList, removeFromShoppingList } from '@/features/shopping-list/useShoppingList';
+import { consumeItem, markItemUsedUp, moveItem, removeItem, restockItem, restoreItem } from '@/features/stock/itemActions';
+import { unitLabel, useCategories, useUnits } from '@/features/stock/useStockLists';
 import { Events, notify } from '@/lib/eventBus';
 import { cn } from '@/lib/utils';
 import type { BinItem, ItemCheckout } from '@/types';
+import { ItemAmountDialog, ItemDetailsDialog, MoveItemDialog } from './ItemActionDialogs';
 import { ItemListCheckoutRow } from './ItemListCheckoutRow';
 import { ItemListPagination } from './ItemListPagination';
 import { ItemListReadOnlyRow } from './ItemListReadOnlyRow';
 import { ItemListRow } from './ItemListRow';
-import { ACTIONS_COL_WIDTH, QTY_COL_WIDTH } from './itemListLayout';
+import { ACTIONS_COL_WIDTH, QTY_COL_WIDTH, QTY_STEPPER_HEADER_WIDTH } from './itemListLayout';
 import { type SortColumn, sortBinItems } from './itemListSort';
-import { removeItemFromBin, renameItem, reorderItems } from './useBins';
+import { removeItemFromBin, renameItem, reorderItems, updateItemQuantity } from './useBins';
 import { useItemPageSize } from './useItemPageSize';
 import { useItemPagination } from './useItemPagination';
 
 // Filter-search input appears once the bin has more than this many items.
 // The page-size preference itself lives in Settings → Preferences → Display.
 const FILTER_THRESHOLD = 15;
+
+// How long Remove, Used up and Delete can be undone.
+const UNDO_MS = 8000;
 
 interface ItemListProps {
   items: BinItem[];
@@ -43,6 +49,14 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
   const [pendingDeleteIds, setPendingDeleteIds] = useState<Set<string>>(new Set());
   const pendingDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const deleteBatchRef = useRef<{ toastId: number; ids: Set<string> } | null>(null);
+
+  const { categories } = useCategories(binId != null);
+  const { units } = useUnits(binId != null);
+  const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+  const unitById = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
+  const [amountDialog, setAmountDialog] = useState<{ itemId: string; mode: 'use' | 'restock' } | null>(null);
+  const [moveItemId, setMoveItemId] = useState<string | null>(null);
+  const [editItemId, setEditItemId] = useState<string | null>(null);
 
   const checkoutMap = useMemo(() => {
     const map = new Map<string, ItemCheckout>();
@@ -75,10 +89,13 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
 
   const reorderTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
-  const displayItems = useMemo(
-    () => effectiveItems.filter((item) => !pendingDeleteIds.has(item.id)),
-    [effectiveItems, pendingDeleteIds],
-  );
+  const displayItems = useMemo(() => {
+    const visible = effectiveItems.filter((item) => !pendingDeleteIds.has(item.id));
+    // Out-of-stock items keep their place in the bin but sort after everything in stock.
+    const inStock = visible.filter((i) => i.quantity !== 0);
+    const out = visible.filter((i) => i.quantity === 0);
+    return out.length > 0 ? [...inStock, ...out] : visible;
+  }, [effectiveItems, pendingDeleteIds]);
 
   const [filterQuery, setFilterQuery] = useState('');
   const showFilter = displayItems.length > FILTER_THRESHOLD;
@@ -193,7 +210,7 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
             showToast({ message: 'Failed to delete item', variant: 'error' });
           });
       }
-    }, 5000);
+    }, UNDO_MS);
     pendingDeletesRef.current.set(itemId, timerId);
 
     // Coalesce into the active batch (if any) so rapid deletes share one toast
@@ -248,7 +265,7 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
     };
     const payload = {
       message: count === 1 ? 'Item removed' : `${count} items removed`,
-      duration: 5500,
+      duration: UNDO_MS + 500,
       action: { label: 'Undo', onClick: undo },
       secondaryAction: { label: count === 1 ? 'Add to list' : 'Add all to list', onClick: addToList },
     };
@@ -256,6 +273,131 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
       batch.toastId = showToast(payload);
     } else {
       updateToast(batch.toastId, payload);
+    }
+  }
+
+  function patchLocal(itemId: string, patch: Partial<BinItem>) {
+    setLocalItems((prev) => prev.map((i) => (i.id === itemId ? { ...i, ...patch } : i)));
+  }
+
+  /** Inline − / +: one tap changes the quantity and is saved quietly. */
+  async function handleStep(itemId: string, delta: number) {
+    if (!binId) return;
+    const item = localItems.find((i) => i.id === itemId);
+    if (!item) return;
+    const before = item.quantity ?? 0;
+    const after = Math.max(0, before + delta);
+    if (after === before) return;
+    patchLocal(itemId, { quantity: after, status: after === 0 ? 'out_of_stock' : 'in_stock' });
+    try {
+      await updateItemQuantity(binId, itemId, after, { quiet: true });
+      markSaved(itemId);
+    } catch {
+      patchLocal(itemId, { quantity: before, status: before === 0 ? 'out_of_stock' : 'in_stock' });
+      showToast({ message: 'Failed to update quantity', variant: 'error' });
+    }
+  }
+
+  async function handleUse(itemId: string, amount: number) {
+    if (!binId) return;
+    try {
+      const r = await consumeItem(binId, itemId, amount);
+      patchLocal(itemId, { quantity: r.quantity, status: r.status });
+    } catch {
+      showToast({ message: 'Failed to use item', variant: 'error' });
+    }
+  }
+
+  async function handleRestock(itemId: string, amount: number) {
+    if (!binId) return;
+    try {
+      const r = await restockItem(binId, itemId, amount);
+      patchLocal(itemId, { quantity: r.quantity, status: r.status });
+    } catch {
+      showToast({ message: 'Failed to restock item', variant: 'error' });
+    }
+  }
+
+  async function handleUsedUp(itemId: string) {
+    if (!binId) return;
+    const item = localItems.find((i) => i.id === itemId);
+    if (!item) return;
+    const previous = item.quantity ?? 0;
+    try {
+      const r = await markItemUsedUp(binId, itemId);
+      patchLocal(itemId, { quantity: 0, status: 'out_of_stock' });
+      showToast({
+        message: `${item.name} used up — on the shopping list`,
+        duration: UNDO_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            void (async () => {
+              try {
+                await updateItemQuantity(binId, itemId, previous);
+                if (r.shoppingListEntryId) await removeFromShoppingList(r.shoppingListEntryId);
+              } catch {
+                showToast({ message: 'Failed to undo', variant: 'error' });
+              }
+            })();
+          },
+        },
+      });
+    } catch {
+      showToast({ message: 'Failed to mark as used up', variant: 'error' });
+    }
+  }
+
+  async function handleRemoveKeepHistory(itemId: string) {
+    if (!binId) return;
+    const item = localItems.find((i) => i.id === itemId);
+    try {
+      await removeItem(binId, itemId);
+      showToast({
+        message: item ? `${item.name} removed` : 'Item removed',
+        duration: UNDO_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            restoreItem(binId, itemId).catch(() => showToast({ message: 'Failed to undo', variant: 'error' }));
+          },
+        },
+      });
+    } catch {
+      showToast({ message: 'Failed to remove item', variant: 'error' });
+    }
+  }
+
+  async function handleAddToListOnly(itemId: string) {
+    if (!binId) return;
+    const item = localItems.find((i) => i.id === itemId);
+    if (!item) return;
+    try {
+      const entries = await addItemsToShoppingList(binId, [item.name]);
+      showToast({
+        message: 'Added to shopping list',
+        variant: 'success',
+        duration: UNDO_MS,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            void Promise.all(entries.map((e) => removeFromShoppingList(e.id)));
+          },
+        },
+      });
+    } catch {
+      showToast({ message: 'Failed to add to list', variant: 'error' });
+    }
+  }
+
+  async function handleMoveTo(itemId: string, toBinId: string) {
+    if (!binId) return;
+    try {
+      await moveItem(binId, itemId, toBinId);
+      showToast({ message: 'Item moved', variant: 'success' });
+    } catch {
+      showToast({ message: 'Failed to move item', variant: 'error' });
+      throw new Error('move failed');
     }
   }
 
@@ -306,10 +448,23 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
   if (hideWhenEmpty && items.length === 0) return null;
 
   const itemWord = displayItems.length === 1 ? 'Item' : 'Items';
-  const headerCount = filterQuery
+  const outOfStockCount = displayItems.filter((i) => i.quantity === 0).length;
+  const headerCount = (filterQuery
     ? `${filteredItems.length} of ${displayItems.length} ${itemWord}`
-    : `${displayItems.length} ${itemWord}`;
+    : `${displayItems.length} ${itemWord}`) + (outOfStockCount > 0 ? ` · ${outOfStockCount} out of stock` : '');
   const showSortHeaders = !readOnly && effectiveItems.length >= 2;
+
+  function itemSubline(item: BinItem): string | null {
+    const parts = [
+      item.category_id ? categoryById.get(item.category_id)?.name : undefined,
+      item.size ? `size ${item.size}` : undefined,
+    ].filter((p): p is string => !!p);
+    return parts.length > 0 ? parts.join(' · ') : null;
+  }
+
+  const amountItem = amountDialog ? effectiveItems.find((i) => i.id === amountDialog.itemId) : undefined;
+  const moveItemRow = moveItemId ? effectiveItems.find((i) => i.id === moveItemId) : undefined;
+  const editItemRow = editItemId ? effectiveItems.find((i) => i.id === editItemId) : undefined;
 
   return (
     <div>
@@ -345,16 +500,16 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
               {showSortHeaders ? (
                 <>
                   <SortHeader label="Name" column="name" currentColumn={sortColumn} currentDirection={sortDirection} onSort={handleHeaderSort} className="flex-1" />
-                  <SortHeader label="Qty" column="qty" currentColumn={sortColumn} currentDirection={sortDirection} onSort={handleHeaderSort} defaultDirection="desc" className={cn(QTY_COL_WIDTH, 'justify-end')} />
+                  <SortHeader label="Qty" column="qty" currentColumn={sortColumn} currentDirection={sortDirection} onSort={handleHeaderSort} defaultDirection="desc" className={cn(binId ? QTY_STEPPER_HEADER_WIDTH : QTY_COL_WIDTH, 'justify-end')} />
                 </>
               ) : (
                 <>
                   <span className="ui-col-header flex-1">Name</span>
-                  <span className={cn('ui-col-header', QTY_COL_WIDTH, 'text-right')}>Qty</span>
+                  <span className={cn('ui-col-header', binId ? QTY_STEPPER_HEADER_WIDTH : QTY_COL_WIDTH, 'text-right')}>Qty</span>
                 </>
               )}
               {!readOnly && (
-                <span className={cn('ui-col-header', ACTIONS_COL_WIDTH, 'text-right')}>Actions</span>
+                <span className={cn('ui-col-header', ACTIONS_COL_WIDTH, 'text-right')}><span className="sr-only">Actions</span></span>
               )}
             </div>
           )}
@@ -378,16 +533,33 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
                       />
                     );
                   } else if (readOnly) {
-                    row = <ItemListReadOnlyRow item={item} />;
+                    row = <ItemListReadOnlyRow item={item} unit={unitLabel(item.unit_id ? unitById.get(item.unit_id) : undefined)} subline={itemSubline(item)} />;
                   } else {
+                    const kind = item.kind ?? 'durable';
+                    const stocked = kind !== 'durable';
                     row = (
                       <ItemListRow
                         text={item.name}
                         quantity={item.quantity}
+                        kind={kind}
+                        unit={unitLabel(item.unit_id ? unitById.get(item.unit_id) : undefined)}
+                        subline={itemSubline(item)}
+                        outOfStock={item.quantity === 0}
                         saved={savedIds.has(item.id)}
-                        onCheckout={binId ? () => handleCheckout(item.id) : undefined}
+                        onStep={binId ? (delta) => handleStep(item.id, delta) : undefined}
                         onSave={(value, qty) => handleSaveEdit(item.id, value, qty)}
-                        onDelete={() => handleDelete(item.id)}
+                        menu={{
+                          onUseOne: binId && stocked && (item.quantity ?? 0) > 0 ? () => handleUse(item.id, 1) : undefined,
+                          onUseMany: binId && stocked && (item.quantity ?? 0) > 0 ? () => setAmountDialog({ itemId: item.id, mode: 'use' }) : undefined,
+                          onRestock: binId && stocked ? () => setAmountDialog({ itemId: item.id, mode: 'restock' }) : undefined,
+                          onUsedUp: binId && item.quantity !== 0 ? () => handleUsedUp(item.id) : undefined,
+                          onRemove: binId ? () => handleRemoveKeepHistory(item.id) : undefined,
+                          onAddToList: binId ? () => handleAddToListOnly(item.id) : undefined,
+                          onCheckout: binId && kind === 'durable' ? () => handleCheckout(item.id) : undefined,
+                          onMove: binId ? () => setMoveItemId(item.id) : undefined,
+                          onEdit: binId ? () => setEditItemId(item.id) : undefined,
+                          onDelete: () => handleDelete(item.id),
+                        }}
                       />
                     );
                   }
@@ -417,6 +589,34 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
             itemLabel={displayItems.length === 1 ? 'item' : 'items'}
           />
         </div>
+      )}
+
+      {binId && (
+        <>
+          <ItemAmountDialog
+            open={amountDialog != null && amountItem != null}
+            onOpenChange={(v) => { if (!v) setAmountDialog(null); }}
+            mode={amountDialog?.mode ?? 'use'}
+            itemName={amountItem?.name ?? ''}
+            unit={unitLabel(amountItem?.unit_id ? unitById.get(amountItem.unit_id) : undefined)}
+            onConfirm={(amount) => (amountDialog?.mode === 'restock'
+              ? handleRestock(amountDialog.itemId, amount)
+              : handleUse(amountDialog?.itemId ?? '', amount))}
+          />
+          <MoveItemDialog
+            open={moveItemRow != null}
+            onOpenChange={(v) => { if (!v) setMoveItemId(null); }}
+            binId={binId}
+            itemName={moveItemRow?.name ?? ''}
+            onConfirm={(toBinId) => handleMoveTo(moveItemRow?.id ?? '', toBinId)}
+          />
+          <ItemDetailsDialog
+            open={editItemRow != null}
+            onOpenChange={(v) => { if (!v) setEditItemId(null); }}
+            binId={binId}
+            item={editItemRow ?? null}
+          />
+        </>
       )}
     </div>
   );

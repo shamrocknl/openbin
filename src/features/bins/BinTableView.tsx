@@ -8,7 +8,7 @@ import { TableRow as BaseTableRow, Table, TableHeader } from '@/components/ui/ta
 import { useTagStyle } from '@/features/tags/useTagStyle';
 import { binLabel } from '@/lib/binLabel';
 import { resolveColor } from '@/lib/colorPalette';
-import { resolveIcon } from '@/lib/iconMap';
+import { resolveBinIcon } from '@/lib/iconMap';
 import { cn, formatDate } from '@/lib/utils';
 import type { Bin, CustomField } from '@/types';
 import { BinTitle } from './BinTitle';
@@ -136,7 +136,7 @@ const BinTableRow = React.memo(function BinTableRow({
   customFields,
 }: BinTableRowProps) {
   const getTagStyle = useTagStyle();
-  const BinIcon = resolveIcon(bin.icon);
+  const BinIcon = resolveBinIcon(bin);
   const colorPreset = resolveColor(bin.color);
 
   const { handleClick, handleKeyDown, longPress } = useBinCardInteraction({ binId: bin.id, index, selectable, onSelect, searchQuery, sort, filters });

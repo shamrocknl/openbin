@@ -49,6 +49,7 @@ import { internalRoutes } from './routes/internal.js';
 import itemCheckoutsRoutes, { locationCheckoutsRouter as locationCheckoutsRoutes } from './routes/itemCheckouts.js';
 import itemsRoutes from './routes/items/index.js';
 import locationsRoutes from './routes/locations/index.js';
+import { binTypesRoutes, categoriesRoutes, unitsRoutes } from './routes/lookups.js';
 import photosRoutes from './routes/photos.js';
 import { planRoutes } from './routes/plan.js';
 import printSettingsRoutes from './routes/printSettings.js';
@@ -232,6 +233,9 @@ export function createApp(opts?: { mountEeRoutes?: (app: express.Express) => voi
     app.use('/api', attachmentsRoutes);
   }
   app.use('/api/tag-colors', tagColorsRoutes);
+  app.use('/api/categories', categoriesRoutes);
+  app.use('/api/units', unitsRoutes);
+  app.use('/api/bin-types', binTypesRoutes);
   app.use('/api/print-settings', printSettingsRoutes);
   app.use('/api/print/dymo', dymoPrintRoutes);
   app.use('/api/user-preferences', userPreferencesRoutes);

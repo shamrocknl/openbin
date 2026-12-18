@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { OptionGroup } from '@/components/ui/option-group';
 import type { SortDirection } from '@/components/ui/sort-header';
+import { useBinTypes } from '@/features/stock/useStockLists';
 import { useTagStyle } from '@/features/tags/useTagStyle';
 import { cn } from '@/lib/utils';
 import type { Area } from '@/types';
@@ -94,6 +95,7 @@ export function BinFilterDialog({
   const [draft, setDraft] = useState<BinFilters>(filters);
   const [tagsExpanded, setTagsExpanded] = useState(false);
   const getTagStyle = useTagStyle();
+  const { binTypes } = useBinTypes();
   const [orderedAreas, areaPrefixes] = useMemo(() => {
     const ordered = flattenAreaTree(buildAreaTree(areas));
     const map = new Map<string, Area>();
@@ -132,6 +134,13 @@ export function BinFilterDialog({
       ...d,
       areas: d.areas.includes(areaId) ? d.areas.filter((a) => a !== areaId) : [...d.areas, areaId],
     }));
+  }
+
+  function toggleType(typeId: string) {
+    setDraft((d) => {
+      const cur = d.types ?? [];
+      return { ...d, types: cur.includes(typeId) ? cur.filter((t) => t !== typeId) : [...cur, typeId] };
+    });
   }
 
   function apply() {
@@ -263,6 +272,19 @@ export function BinFilterDialog({
                     selected={draft.areas.includes(area.id)}
                     onToggle={() => toggleArea(area.id)}
                   />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Type */}
+          {binTypes.length > 0 && (
+            <div className="space-y-2.5">
+              <SectionHeader label="Type" count={draft.types?.length ?? 0} />
+              <div className="flex flex-wrap gap-1">
+                <AreaPill name="No type" selected={draft.types?.includes('__none__') ?? false} onToggle={() => toggleType('__none__')} />
+                {binTypes.map((t) => (
+                  <AreaPill key={t.id} name={t.name} selected={draft.types?.includes(t.id) ?? false} onToggle={() => toggleType(t.id)} />
                 ))}
               </div>
             </div>

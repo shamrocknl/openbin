@@ -1,4 +1,4 @@
-import { Boxes, ClipboardList, LayoutDashboard, LogOut, MapPin, Package, PackageSearch, PanelLeftClose, PanelLeftOpen, Printer, ScanLine, Settings, ShoppingCart, Tags } from
+import { Boxes, ClipboardList, LayoutDashboard, ListChecks, LogOut, MapPin, Package, PackageSearch, PanelLeftClose, PanelLeftOpen, Printer, ScanLine, Settings, ShoppingCart, Tags } from
   'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { BrandIcon } from '@/components/BrandIcon';
@@ -32,6 +32,7 @@ const manageItems: NavItem[] = [
   { path: '/checkouts', label: 'Checked Out', icon: PackageSearch },
   { path: '/shopping-list', label: 'Shopping List', icon: ShoppingCart },
   { path: '/tags', label: 'Tags', icon: Tags },
+  { path: '/lists', label: 'Lists', icon: ListChecks },
 ];
 
 const toolItems: NavItem[] = [

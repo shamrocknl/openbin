@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Highlight } from '@/components/ui/highlight';
 import { useTagStyle } from '@/features/tags/useTagStyle';
 import { binLabel } from '@/lib/binLabel';
-import { resolveIcon } from '@/lib/iconMap';
+import { resolveBinIcon } from '@/lib/iconMap';
 import { observeResize } from '@/lib/sharedResizeObserver';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -32,7 +32,7 @@ interface BinCardProps {
 export const BinCard = React.memo(function BinCard({ bin, index = 0, onTagClick, selectable, selected, onSelect, searchQuery = '', sort, filters, isVisible }: BinCardProps) {
   const { theme } = useTheme();
   const getTagStyle = useTagStyle();
-  const BinIcon = resolveIcon(bin.icon);
+  const BinIcon = resolveBinIcon(bin);
 
   const { renderProps, isPhoto, coverImageSrc, secondaryStyle, secondaryBorderStyle, iconStyle, nameStyle, tagDefaultStyle } =
     computeBinCardStyles(bin.color, bin.card_style, theme);

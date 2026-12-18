@@ -12,6 +12,10 @@ import { clearLegacyMonthlyBillingPeriod } from './0011_clear_legacy_monthly_bil
 import { resetAiCreditPeriods } from './0012_reset_ai_credit_periods.js';
 import { userConsent } from './0013_user_consent.js';
 import { binStatus } from './0014_bin_status.js';
+import { lookupLists } from './0015_lookup_lists.js';
+import { itemStockFields } from './0016_item_stock_fields.js';
+import { binTypeId } from './0017_bin_type_id.js';
+import { itemEvents } from './0018_item_events.js';
 import type { Migration } from './types.js';
 
 /**
@@ -33,4 +37,8 @@ export const migrations: Migration[] = [
   resetAiCreditPeriods,
   userConsent,
   binStatus,
+  lookupLists,
+  itemStockFields,
+  binTypeId,
+  itemEvents,
 ];

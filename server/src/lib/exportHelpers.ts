@@ -22,11 +22,25 @@ export const MAX_EXPORT_BINS = 5000;
 export const MAX_EXPORT_PHOTOS_PER_BIN = 50;
 export const MAX_EXPORT_TOTAL_PHOTOS = 1000;
 
+/** One item in an export. A bare string means: Durable, quantity 1, nothing else set. */
+export interface ExportItem {
+  name: string;
+  quantity?: number | null;
+  kind?: 'durable' | 'consumable' | 'perishable';
+  /** Category, unit and owner are exported by name / email so they survive a move between instances. */
+  category?: string;
+  unit?: string;
+  size?: string;
+  owner?: string;
+}
+
 export interface ExportBin {
   id: string;
   name: string;
   location: string;
-  items: Array<string | { name: string; quantity?: number | null }>;
+  items: Array<string | ExportItem>;
+  /** Bin type name (the shared bin types list) */
+  type?: string;
   notes: string;
   tags: string[];
   icon: string;
@@ -123,14 +137,133 @@ export async function fetchLocationBins(locationId: string, userId?: string) {
   return fetchBinsForExport(locationId, userId, false);
 }
 
-/** Extract items with optional quantity from the items column. */
-export function extractItemsWithQuantity(items: unknown): Array<string | { name: string; quantity: number }> {
+/** Definitions of the shared lists, so another instance gets the same icons, colours and default kinds. */
+export interface ExportLists {
+  categories?: Array<{ name: string; color?: string; icon?: string }>;
+  units?: Array<{ name: string; abbreviation?: string }>;
+  binTypes?: Array<{ name: string; icon?: string; color?: string; defaultItemKind?: string }>;
+}
+
+export async function fetchExportLists(): Promise<ExportLists | undefined> {
+  const [categories, units, binTypes] = await Promise.all([
+    query<{ name: string; color: string; icon: string }>('SELECT name, color, icon FROM categories ORDER BY name'),
+    query<{ name: string; abbreviation: string }>('SELECT name, abbreviation FROM units ORDER BY name'),
+    query<{ name: string; icon: string; color: string; default_item_kind: string }>('SELECT name, icon, color, default_item_kind FROM bin_types ORDER BY name'),
+  ]);
+  if (categories.rows.length + units.rows.length + binTypes.rows.length === 0) return undefined;
+  return {
+    categories: categories.rows,
+    units: units.rows,
+    binTypes: binTypes.rows.map((r) => ({ name: r.name, icon: r.icon, color: r.color, defaultItemKind: r.default_item_kind })),
+  };
+}
+
+/** Add list rows that do not exist yet (matched by name, ignoring case). Existing rows are left alone. */
+export async function importExportLists(lists: ExportLists, tx: TxQueryFn): Promise<void> {
+  const kinds = new Set(['durable', 'consumable', 'perishable']);
+  const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+  for (const c of lists.categories ?? []) {
+    if (typeof c?.name !== 'string' || !c.name.trim()) continue;
+    const found = await tx('SELECT 1 FROM categories WHERE LOWER(name) = LOWER($1)', [c.name.trim()]);
+    if (found.rows.length === 0) {
+      await tx('INSERT INTO categories (id, name, color, icon) VALUES ($1, $2, $3, $4)', [generateUuid(), c.name.trim().slice(0, 60), text(c.color, 50), text(c.icon, 40)]);
+    }
+  }
+  for (const u of lists.units ?? []) {
+    if (typeof u?.name !== 'string' || !u.name.trim()) continue;
+    const found = await tx('SELECT 1 FROM units WHERE LOWER(name) = LOWER($1)', [u.name.trim()]);
+    if (found.rows.length === 0) {
+      await tx('INSERT INTO units (id, name, abbreviation) VALUES ($1, $2, $3)', [generateUuid(), u.name.trim().slice(0, 60), text(u.abbreviation, 12) || u.name.trim().slice(0, 12)]);
+    }
+  }
+  for (const t of lists.binTypes ?? []) {
+    if (typeof t?.name !== 'string' || !t.name.trim()) continue;
+    const found = await tx('SELECT 1 FROM bin_types WHERE LOWER(name) = LOWER($1)', [t.name.trim()]);
+    if (found.rows.length === 0) {
+      const kind = kinds.has(String(t.defaultItemKind)) ? String(t.defaultItemKind) : 'durable';
+      await tx('INSERT INTO bin_types (id, name, icon, color, default_item_kind) VALUES ($1, $2, $3, $4, $5)', [generateUuid(), t.name.trim().slice(0, 60), text(t.icon, 40), text(t.color, 50), kind]);
+    }
+  }
+}
+
+/** Id to name maps for the shared lists, loaded once per export. */
+export interface ExportLookups {
+  categories: Map<string, string>;
+  units: Map<string, string>;
+  binTypes: Map<string, string>;
+  /** user id to email, for item owners */
+  owners: Map<string, string>;
+}
+
+export async function loadExportLookups(): Promise<ExportLookups> {
+  const [categories, units, binTypes, owners] = await Promise.all([
+    query<{ id: string; name: string }>('SELECT id, name FROM categories'),
+    query<{ id: string; name: string }>('SELECT id, name FROM units'),
+    query<{ id: string; name: string }>('SELECT id, name FROM bin_types'),
+    query<{ id: string; email: string }>('SELECT DISTINCT u.id, u.email FROM users u JOIN bin_items bi ON bi.owner_user_id = u.id'),
+  ]);
+  return {
+    categories: new Map(categories.rows.map((r) => [r.id, r.name])),
+    units: new Map(units.rows.map((r) => [r.id, r.name])),
+    binTypes: new Map(binTypes.rows.map((r) => [r.id, r.name])),
+    owners: new Map(owners.rows.map((r) => [r.id, r.email])),
+  };
+}
+
+type RawExportItem = {
+  name: string;
+  quantity?: number | null;
+  kind?: string;
+  category_id?: string | null;
+  unit_id?: string | null;
+  size?: string | null;
+  owner_user_id?: string | null;
+};
+
+/**
+ * Turn the items column into export items. Items with nothing but the defaults
+ * (Durable, quantity 1) stay plain strings so exports stay small and readable.
+ */
+export function extractItemsWithQuantity(items: unknown, lookups?: ExportLookups): Array<string | ExportItem> {
   if (!Array.isArray(items)) return [];
-  return items.map((i: string | { name: string; quantity?: number | null }) => {
+  return items.map((i: string | RawExportItem) => {
     if (typeof i === 'string') return i;
-    if (i.quantity != null && i.quantity >= 1) return { name: i.name, quantity: i.quantity };
-    return i.name;
+    const out: ExportItem = { name: i.name };
+    if (i.quantity != null && i.quantity !== 1) out.quantity = i.quantity;
+    if (i.kind === 'consumable' || i.kind === 'perishable') out.kind = i.kind;
+    const category = i.category_id ? lookups?.categories.get(i.category_id) : undefined;
+    if (category) out.category = category;
+    const unit = i.unit_id ? lookups?.units.get(i.unit_id) : undefined;
+    if (unit) out.unit = unit;
+    if (i.size) out.size = i.size;
+    const owner = i.owner_user_id ? lookups?.owners.get(i.owner_user_id) : undefined;
+    if (owner) out.owner = owner;
+    return Object.keys(out).length === 1 ? out.name : out;
   });
+}
+
+/**
+ * Find a row of a shared list (categories, units, bin_types) by name, ignoring case,
+ * and create it when it does not exist yet. `cache` avoids repeating the lookup.
+ */
+export async function resolveListIdByName(
+  table: 'categories' | 'units' | 'bin_types',
+  name: string,
+  cache: Map<string, string>,
+  tx?: TxQueryFn,
+): Promise<string> {
+  const q = tx ?? query;
+  const key = `${table}:${name.trim().toLowerCase()}`;
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const found = await q<{ id: string }>(`SELECT id FROM ${table} WHERE LOWER(name) = LOWER($1)`, [name.trim()]);
+  let id = found.rows[0]?.id;
+  if (!id) {
+    id = generateUuid();
+    await q(`INSERT INTO ${table} (id, name) VALUES ($1, $2)`, [id, name.trim().slice(0, 60)]);
+  }
+  cache.set(key, id);
+  return id;
 }
 
 /** Load photo metadata for a bin (no file data). */
@@ -255,7 +388,7 @@ export async function buildAreaPathMap(locationId: string): Promise<Map<string, 
  */
 export async function insertBinWithShortCode(
   locationId: string,
-  bin: { name: string; notes: string; tags: string[]; icon: string; color: string; cardStyle?: string; visibility?: 'location' | 'private'; status?: 'active' | 'inactive'; customFields?: Record<string, string>; shortCode?: string; deletedAt?: string | null; createdAt: string; updatedAt: string },
+  bin: { name: string; notes: string; tags: string[]; icon: string; color: string; cardStyle?: string; visibility?: 'location' | 'private'; status?: 'active' | 'inactive'; typeId?: string | null; customFields?: Record<string, string>; shortCode?: string; deletedAt?: string | null; createdAt: string; updatedAt: string },
   areaId: string | null,
   userId: string,
   tx?: TxQueryFn,
@@ -268,9 +401,9 @@ export async function insertBinWithShortCode(
     const shortCode = attempt === 0 && validCode ? validCode : generateShortCode(bin.name);
     try {
       await q(
-        `INSERT INTO bins (id, short_code, location_id, name, area_id, notes, tags, icon, color, card_style, visibility, status, created_by, created_at, updated_at, deleted_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
-        [id, shortCode, locationId, bin.name, areaId, bin.notes, bin.tags, bin.icon, bin.color, bin.cardStyle || '', bin.visibility || 'location', bin.status === 'inactive' ? 'inactive' : 'active', userId, bin.createdAt, bin.updatedAt, bin.deletedAt || null]
+        `INSERT INTO bins (id, short_code, location_id, name, area_id, notes, tags, icon, color, card_style, visibility, status, created_by, created_at, updated_at, deleted_at, type_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+        [id, shortCode, locationId, bin.name, areaId, bin.notes, bin.tags, bin.icon, bin.color, bin.cardStyle || '', bin.visibility || 'location', bin.status === 'inactive' ? 'inactive' : 'active', userId, bin.createdAt, bin.updatedAt, bin.deletedAt || null, bin.typeId ?? null]
       );
       if (bin.customFields && Object.keys(bin.customFields).length > 0) {
         await replaceCustomFieldValues(id, bin.customFields, locationId, tx);
@@ -284,15 +417,28 @@ export async function insertBinWithShortCode(
 }
 
 /** Insert items into bin_items. */
-export async function insertBinItems(binId: string, items: Array<string | { name: string; quantity?: number | null }>, tx?: TxQueryFn): Promise<void> {
+export async function insertBinItems(binId: string, items: Array<string | ExportItem>, tx?: TxQueryFn): Promise<void> {
   const q = tx ?? query;
+  const cache = new Map<string, string>();
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     const name = typeof item === 'string' ? item : item.name;
-    const qty = typeof item === 'object' && item.quantity != null ? item.quantity : null;
+    if (!name) continue;
+    const obj: ExportItem = typeof item === 'object' && item !== null ? item : { name };
+    const qty = obj.quantity != null && Number.isFinite(obj.quantity) ? Math.max(0, Math.floor(obj.quantity)) : 1;
+    const kind = obj.kind === 'consumable' || obj.kind === 'perishable' ? obj.kind : 'durable';
+    const categoryId = obj.category?.trim() ? await resolveListIdByName('categories', obj.category, cache, tx) : null;
+    const unitId = obj.unit?.trim() ? await resolveListIdByName('units', obj.unit, cache, tx) : null;
+    let ownerId: string | null = null;
+    if (obj.owner) {
+      const owner = await q<{ id: string }>('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [obj.owner]);
+      ownerId = owner.rows[0]?.id ?? null;
+    }
+    const size = typeof obj.size === 'string' && obj.size.trim() ? obj.size.trim().slice(0, 40) : null;
     await q(
-      'INSERT INTO bin_items (id, bin_id, name, quantity, position) VALUES ($1, $2, $3, $4, $5)',
-      [generateUuid(), binId, name, qty, i]
+      `INSERT INTO bin_items (id, bin_id, name, quantity, status, kind, category_id, unit_id, size, owner_user_id, position)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [generateUuid(), binId, name, qty, qty <= 0 ? 'out_of_stock' : 'in_stock', kind, categoryId, unitId, size, ownerId, i]
     );
   }
 }
@@ -681,7 +827,7 @@ export function buildExportBinEntry(
   bin: Record<string, unknown>,
   fieldIdToName: Map<string, string>,
   areaPathMap: Map<string, AreaPathInfo>,
-  opts?: { includeTrashed?: boolean },
+  opts?: { includeTrashed?: boolean; lookups?: ExportLookups },
 ): ExportBin {
   const customFields =
     bin.custom_fields && typeof bin.custom_fields === 'object' && Object.keys(bin.custom_fields as object).length > 0
@@ -694,7 +840,8 @@ export function buildExportBinEntry(
     id: bin.id as string,
     name: bin.name as string,
     location: areaPath,
-    items: extractItemsWithQuantity(bin.items),
+    items: extractItemsWithQuantity(bin.items, opts?.lookups),
+    type: opts?.lookups && bin.type_id ? opts.lookups.binTypes.get(bin.type_id as string) : undefined,
     notes: bin.notes as string,
     tags: bin.tags as string[],
     icon: bin.icon as string,

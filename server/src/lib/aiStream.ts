@@ -82,12 +82,54 @@ export function initSseResponse(res: Response): (data: object) => void {
  * Returns the final cleaned text on success, or null on error/truncation.
  * The caller is responsible for sending `done`/managing the SSE lifecycle.
  */
+/**
+ * True when a provider 400 complains about sampling parameters. Newer Anthropic models
+ * reject `temperature` / `top_p` (or both together); the fix is to resend without them.
+ */
+export function isSamplingParamError(err: unknown): boolean {
+  const e = err as { statusCode?: number; status?: number; message?: string };
+  const status = e?.statusCode ?? e?.status;
+  if (status !== undefined && status !== 400) return false;
+  return /temperature|top_p|top_k|sampling/i.test(e?.message ?? '');
+}
+
 export async function streamAiToWriter(
   writeEvent: (data: object) => void,
   model: LanguageModel,
   opts: StreamOptions,
 ): Promise<string | null> {
   try {
+    return await streamOnce(writeEvent, model, opts);
+  } catch (err) {
+    if (isSamplingParamError(err) && (opts.temperature !== undefined || opts.topP !== undefined)) {
+      log.warn('Provider rejected sampling parameters; retrying without temperature/top_p');
+      try {
+        return await streamOnce(writeEvent, model, { ...opts, temperature: undefined, topP: undefined });
+      } catch (retryErr) {
+        return reportStreamError(writeEvent, retryErr);
+      }
+    }
+    return reportStreamError(writeEvent, err);
+  }
+}
+
+function reportStreamError(writeEvent: (data: object) => void, err: unknown): null {
+  const mapped = mapSdkError(err);
+  const safeMessage = toSafeAiMessage(mapped) || 'Provider error — check server logs';
+  if (mapped.code === 'PROVIDER_ERROR') {
+    const safeErr = err instanceof Error ? { message: err.message, name: err.name } : '[non-Error thrown]';
+    log.error('Stream error:', safeErr);
+  }
+  writeEvent({ type: 'error', message: safeMessage, code: mapped.code });
+  return null;
+}
+
+async function streamOnce(
+  writeEvent: (data: object) => void,
+  model: LanguageModel,
+  opts: StreamOptions,
+): Promise<string | null> {
+  {
     const providerOptions = buildProviderOptions(model);
     const streamResult = streamText({
       model,
@@ -136,15 +178,6 @@ export async function streamAiToWriter(
     }
 
     return finalText;
-  } catch (err) {
-    const mapped = mapSdkError(err);
-    const safeMessage = toSafeAiMessage(mapped) || 'Provider error — check server logs';
-    if (mapped.code === 'PROVIDER_ERROR') {
-      const safeErr = err instanceof Error ? { message: err.message, name: err.name } : '[non-Error thrown]';
-      log.error('Stream error:', safeErr);
-    }
-    writeEvent({ type: 'error', message: safeMessage, code: mapped.code });
-    return null;
   }
 }
 

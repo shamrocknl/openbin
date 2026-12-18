@@ -143,12 +143,12 @@ router.post('/:id/duplicate', asyncHandler(async (req, res) => {
     throw new NotFoundError('Bin not found');
   }
 
-  const newName = req.body.name ? String(req.body.name).trim() : `Copy of ${src.name}`;
+  const newName = req.body.name ? String(req.body.name).trim() : (src.name ? `Copy of ${src.name}` : '');
   if (req.body.name) validateBinName(req.body.name);
 
   // Copy items from source
-  const itemsResult = await query<{ name: string; position: number; quantity: number | null }>(
-    'SELECT name, position, quantity FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL ORDER BY position',
+  const itemsResult = await query<{ name: string; position: number; quantity: number | null; kind: string; category_id: string | null; unit_id: string | null; size: string | null; owner_user_id: string | null }>(
+    'SELECT name, position, quantity, kind, category_id, unit_id, size, owner_user_id FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL ORDER BY position',
     [id]
   );
 
@@ -169,6 +169,7 @@ router.post('/:id/duplicate', asyncHandler(async (req, res) => {
     cardStyle: src.card_style || '',
     createdBy: req.user!.id,
     visibility: src.visibility || 'location',
+    typeId: src.type_id || null,
     items: itemsResult.rows,
     customFields: srcCustomFields,
   }, req.user!.id);

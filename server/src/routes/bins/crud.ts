@@ -14,9 +14,20 @@ import { validateBinName } from '../../lib/validation.js';
 
 const router = Router();
 
+/** `undefined` = not given, `null` = clear the type, otherwise a bin type id that must exist. */
+async function validateTypeId(value: unknown): Promise<string | null | undefined> {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  if (typeof value !== 'string') throw new ValidationError('typeId must be an id');
+  const r = await query('SELECT 1 FROM bin_types WHERE id = $1', [value]);
+  if (r.rows.length === 0) throw new ValidationError('Unknown bin type');
+  return value;
+}
+
 // POST /api/bins — create bin
 router.post('/', asyncHandler(async (req, res) => {
   const { locationId, areaId, items, notes, tags, icon, color, visibility, cardStyle, customFields, status } = req.body;
+  const typeId = await validateTypeId(req.body.typeId);
 
   if (!locationId) {
     throw new ValidationError('locationId is required');
@@ -49,6 +60,7 @@ router.post('/', asyncHandler(async (req, res) => {
     createdBy: req.user!.id,
     visibility: visibility || 'location',
     status: status || 'active',
+    typeId,
     items: Array.isArray(items) ? items : [],
     customFields: customFields || undefined,
   }, req.user!.id);
@@ -86,6 +98,7 @@ router.get('/', asyncHandler(async (req, res) => {
     tagMode: (req.query.tag_mode as string | undefined) === 'all' ? 'all' : 'any',
     areaId: req.query.area_id as string | undefined,
     areas: req.query.areas as string | undefined,
+    types: req.query.types as string | undefined,
     colors: req.query.colors as string | undefined,
     hasItems: req.query.has_items as string | undefined,
     hasNotes: req.query.has_notes as string | undefined,
@@ -164,11 +177,12 @@ router.put('/:id', asyncHandler(async (req, res) => {
 
   const { areaId, items, notes, tags, icon, color, cardStyle, visibility, customFields, status } = req.body;
   const name = req.body.name !== undefined ? validateBinName(req.body.name) : undefined;
+  const typeId = await validateTypeId(req.body.typeId);
 
   // Determine if this update contains metadata changes (anything besides items)
   const hasMetadataChanges = name !== undefined || areaId !== undefined || notes !== undefined
     || tags !== undefined || icon !== undefined || color !== undefined
-    || cardStyle !== undefined || visibility !== undefined || customFields !== undefined;
+    || cardStyle !== undefined || visibility !== undefined || customFields !== undefined || typeId !== undefined;
 
   // Members can edit items on any bin, but metadata only on bins they created
   if (role === 'member' && hasMetadataChanges && access.createdBy !== req.user!.id) {
@@ -184,7 +198,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
 
   // Fetch old state for activity log diff
   const oldResult = await query(
-    'SELECT name, area_id, notes, tags, icon, color, card_style, visibility, status FROM bins WHERE id = $1',
+    'SELECT name, area_id, notes, tags, icon, color, card_style, visibility, status, type_id FROM bins WHERE id = $1',
     [id]
   );
   const oldBin = oldResult.rows[0];
@@ -211,7 +225,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
     await verifyAreaInLocation(areaId, access.locationId);
   }
 
-  const { setClauses, params, nextParamIdx } = buildBinSetClauses({ name, areaId, notes, tags, icon, color, cardStyle, visibility, status });
+  const { setClauses, params, nextParamIdx } = buildBinSetClauses({ name, areaId, notes, tags, icon, color, cardStyle, visibility, status, typeId });
   params.push(id);
 
   await query(
@@ -238,7 +252,7 @@ router.put('/:id', asyncHandler(async (req, res) => {
   if (oldBin) {
     const changes = await buildBinUpdateDiff(
       oldBin,
-      { name, areaId, notes, tags, icon, color, cardStyle, visibility, status },
+      { name, areaId, notes, tags, icon, color, cardStyle, visibility, status, typeId },
       itemChanges,
     );
     if (changes) {

@@ -23,12 +23,15 @@ router.post('/:id/items/:itemId/checkout', asyncHandler(async (req, res) => {
   await requireMemberOrAbove(access.locationId, userId, 'check out items');
 
   // Verify item exists in this bin
-  const itemResult = await query<{ name: string }>(
-    'SELECT name FROM bin_items WHERE id = $1 AND bin_id = $2 AND deleted_at IS NULL',
+  const itemResult = await query<{ name: string; kind: string }>(
+    'SELECT name, kind FROM bin_items WHERE id = $1 AND bin_id = $2 AND deleted_at IS NULL',
     [itemId, binId]
   );
   if (itemResult.rows.length === 0) {
     throw new NotFoundError('Item not found');
+  }
+  if (itemResult.rows[0].kind !== 'durable') {
+    throw new ValidationError('Only durable items can be checked out');
   }
 
   // Check for active checkout

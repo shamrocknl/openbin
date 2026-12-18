@@ -1,19 +1,30 @@
+import { Minus, Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { parseBareQuantity } from '@/lib/itemQuantities';
 import { cn } from '@/lib/utils';
+import type { ItemKind } from '@/types';
 import { ItemListActionMenu } from './ItemListActionMenu';
 import { ACTIONS_COL_WIDTH, QTY_COL_WIDTH, ROW_BASE } from './itemListLayout';
+
+type MenuProps = Parameters<typeof ItemListActionMenu>[0];
 
 interface ItemListRowProps {
   text: string;
   quantity: number | null;
+  kind?: ItemKind;
+  /** Unit label next to the quantity (hidden for pcs). */
+  unit?: string | null;
+  /** Small second line: category and size. */
+  subline?: string | null;
+  outOfStock?: boolean;
   saved?: boolean;
-  onCheckout?: () => void;
+  /** Inline − / + on the row. Omit to hide the stepper (e.g. while a bin is being created). */
+  onStep?: (delta: number) => void;
   onSave: (value: string, quantity: number | null) => void;
-  onDelete: () => void;
+  menu: MenuProps;
 }
 
-export function ItemListRow({ text, quantity, saved, onCheckout, onSave, onDelete }: ItemListRowProps) {
+export function ItemListRow({ text, quantity, kind = 'durable', unit, subline, outOfStock, saved, onStep, onSave, menu }: ItemListRowProps) {
   const [editValue, setEditValue] = useState(text);
   const [qtyDraft, setQtyDraft] = useState(quantity != null ? String(quantity) : '');
   // "committed" tracks the last reconciled value — used as the Escape-revert target,
@@ -35,7 +46,7 @@ export function ItemListRow({ text, quantity, saved, onCheckout, onSave, onDelet
   function handleSave() {
     const trimmed = editValue.trim();
     const parsed = parseBareQuantity(qtyDraft);
-    const finalQty = parsed != null && parsed >= 1
+    const finalQty = parsed != null && parsed >= 0
       ? parsed
       : (qtyDraft.trim() === '' ? null : committedQtyRef.current);
     if (!trimmed) return;
@@ -45,66 +56,103 @@ export function ItemListRow({ text, quantity, saved, onCheckout, onSave, onDelet
     onSave(trimmed, finalQty);
   }
 
+  const current = quantity ?? 0;
+  // Durable items never step down to 0; use "Used up" / "Remove" for those.
+  const minusDisabled = kind === 'durable' ? current <= 1 : current <= 0;
+  const stepBtn = 'shrink-0 flex items-center justify-center size-8 rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-active)] disabled:opacity-30 disabled:hover:bg-transparent transition-colors';
+
   return (
     <div
       ref={rowRef}
       className={cn(
         'group hover:bg-[var(--bg-hover)] transition-colors',
         ROW_BASE,
+        outOfStock && 'opacity-55',
         saved && 'animate-save-flash'
       )}
     >
-      <textarea
-        rows={1}
-        value={editValue}
-        onChange={(e) => setEditValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            (e.target as HTMLElement).blur();
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            setEditValue(committedNameRef.current);
-            (e.target as HTMLElement).blur();
-          }
-        }}
-        onBlur={() => {
-          requestAnimationFrame(() => {
-            if (!rowRef.current?.contains(document.activeElement)) handleSave();
-          });
-        }}
-        className="flex-1 min-w-0 bg-transparent text-[15px] text-[var(--text-primary)] leading-relaxed outline-none resize-none [field-sizing:content] min-h-[1.5em]"
-        aria-label="Item name"
-      />
-
-      <input
-        value={qtyDraft}
-        onChange={(e) => setQtyDraft(e.target.value.replace(/[^0-9]/g, ''))}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            (e.target as HTMLElement).blur();
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            setQtyDraft(committedQtyRef.current != null ? String(committedQtyRef.current) : '');
-            (e.target as HTMLElement).blur();
-          }
-        }}
-        onBlur={() => {
-          requestAnimationFrame(() => {
-            if (!rowRef.current?.contains(document.activeElement)) handleSave();
-          });
-        }}
-        className={cn(
-          QTY_COL_WIDTH,
-          'bg-transparent text-right text-[15px] text-[var(--text-primary)] leading-relaxed outline-none tabular-nums'
+      <div className="flex-1 min-w-0">
+        <textarea
+          rows={1}
+          value={editValue}
+          onChange={(e) => setEditValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              (e.target as HTMLElement).blur();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              setEditValue(committedNameRef.current);
+              (e.target as HTMLElement).blur();
+            }
+          }}
+          onBlur={() => {
+            requestAnimationFrame(() => {
+              if (!rowRef.current?.contains(document.activeElement)) handleSave();
+            });
+          }}
+          className={cn(
+            'w-full bg-transparent text-[15px] text-[var(--text-primary)] leading-relaxed outline-none resize-none [field-sizing:content] min-h-[1.5em]',
+            outOfStock && 'line-through decoration-[var(--text-tertiary)]',
+          )}
+          aria-label="Item name"
+        />
+        {(subline || outOfStock) && (
+          <span className="block -mt-1 text-[12px] text-[var(--text-tertiary)] truncate">
+            {outOfStock ? `Out of stock${subline ? ` · ${subline}` : ''}` : subline}
+          </span>
         )}
-        inputMode="numeric"
-        aria-label="Quantity"
-      />
+      </div>
+
+      {onStep && (
+        <button
+          type="button"
+          aria-label="Decrease quantity"
+          disabled={minusDisabled}
+          onClick={() => onStep(-1)}
+          className={stepBtn}
+        >
+          <Minus className="h-4 w-4" />
+        </button>
+      )}
+      <div className={cn(QTY_COL_WIDTH, 'flex items-baseline justify-end gap-1')}>
+        <input
+          value={qtyDraft}
+          onChange={(e) => setQtyDraft(e.target.value.replace(/[^0-9]/g, ''))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              (e.target as HTMLElement).blur();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              setQtyDraft(committedQtyRef.current != null ? String(committedQtyRef.current) : '');
+              (e.target as HTMLElement).blur();
+            }
+          }}
+          onBlur={() => {
+            requestAnimationFrame(() => {
+              if (!rowRef.current?.contains(document.activeElement)) handleSave();
+            });
+          }}
+          className="w-8 bg-transparent text-right text-[15px] text-[var(--text-primary)] leading-relaxed outline-none tabular-nums"
+          inputMode="numeric"
+          aria-label="Quantity"
+        />
+        {unit && <span className="text-[12px] text-[var(--text-tertiary)] truncate max-w-[40px]">{unit}</span>}
+      </div>
+      {onStep && (
+        <button
+          type="button"
+          aria-label="Increase quantity"
+          onClick={() => onStep(1)}
+          className={stepBtn}
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+      )}
 
       <div className={cn(ACTIONS_COL_WIDTH, 'inline-flex items-center justify-end')}>
-        <ItemListActionMenu onCheckout={onCheckout} onDelete={onDelete} />
+        <ItemListActionMenu {...menu} />
       </div>
     </div>
   );

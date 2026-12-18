@@ -44,8 +44,8 @@ describe('POST /api/bins — preserves item quantity on create', () => {
     const itemB = body.items.find((it) => it.name === 'b');
     expect(itemA).toBeDefined();
     expect(itemB).toBeDefined();
-    // Item without supplied quantity should be null.
-    expect(itemA!.quantity).toBeNull();
+    // Item without supplied quantity defaults to 1.
+    expect(itemA!.quantity).toBe(1);
     // Item with quantity:3 must round-trip.
     expect(itemB!.quantity).toBe(3);
   });
