@@ -11,6 +11,13 @@ export function useShoppingList(locationId: string | null) {
   return { entries: data, isLoading };
 }
 
+/** Entries across the user's locations, or one location. Automatic entries are synced on the server. */
+export function useAllShoppingList(locationId: string | null) {
+  const qs = locationId ? `?location_id=${encodeURIComponent(locationId)}` : '';
+  const { data, isLoading } = useListData<ShoppingListEntry>(`/api/shopping-list${qs}`, [Events.SHOPPING_LIST, Events.BINS]);
+  return { entries: data, isLoading };
+}
+
 export async function addItemsToShoppingList(
   binId: string,
   names: string[],
@@ -38,14 +45,21 @@ export async function addToShoppingList(
   return result.entry;
 }
 
-export async function markAsBought(id: string): Promise<{
+export interface PurchaseInput {
+  amount?: number;
+  binId?: string;
+  /** YYYY-MM-DD, perishables only. */
+  expiryDate?: string;
+}
+
+export async function markAsBought(id: string, input: PurchaseInput = {}): Promise<{
   deleted: true;
   restored: { binId: string; itemId: string; name: string } | null;
 }> {
   const result = await apiFetch<{
     deleted: true;
     restored: { binId: string; itemId: string; name: string } | null;
-  }>(`/api/shopping-list/${id}/purchase`, { method: 'POST' });
+  }>(`/api/shopping-list/${id}/purchase`, { method: 'POST', body: input });
   notify(Events.SHOPPING_LIST);
   if (result.restored) notify(Events.BINS);
   return result;

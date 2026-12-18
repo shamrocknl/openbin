@@ -1,5 +1,5 @@
-import { Check, ShoppingCart, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Check, Share2, ShoppingCart, X } from 'lucide-react';
+import { Fragment, useMemo, useState } from 'react';
 import { BinIconBadge } from '@/components/ui/bin-icon-badge';
 import { Button } from '@/components/ui/button';
 import { Crossfade } from '@/components/ui/crossfade';
@@ -14,6 +14,7 @@ import { type SortDirection, SortHeader } from '@/components/ui/sort-header';
 import { Table, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
+import { useLocationList } from '@/features/locations/useLocations';
 import { useAuth } from '@/lib/auth';
 import { resolveColor } from '@/lib/colorPalette';
 import { resolveIcon } from '@/lib/iconMap';
@@ -22,11 +23,14 @@ import { usePermissions } from '@/lib/usePermissions';
 import { useTableSearchParams } from '@/lib/useTableSearchParams';
 import { cn } from '@/lib/utils';
 import type { ShoppingListEntry } from '@/types';
+import { PurchaseDialog } from './PurchaseDialog';
+import { groupByCategory, shoppingListText } from './shoppingText';
 import {
   addToShoppingList,
   markAsBought,
+  type PurchaseInput,
   removeFromShoppingList,
-  useShoppingList,
+  useAllShoppingList,
 } from './useShoppingList';
 
 type ShoppingSortColumn = 'alpha' | 'bin';
@@ -38,8 +42,8 @@ function sortEntries(
 ): ShoppingListEntry[] {
   const sorted = [...entries].sort((a, b) => {
     if (column === 'bin') {
-      const aKey = a.origin_bin_name ?? '￿';
-      const bKey = b.origin_bin_name ?? '￿';
+      const aKey = a.target_bin_name ?? a.origin_bin_name ?? '￿';
+      const bKey = b.target_bin_name ?? b.origin_bin_name ?? '￿';
       const cmp = aKey.localeCompare(bKey);
       if (cmp !== 0) return cmp;
       return a.name.localeCompare(b.name);
@@ -54,7 +58,13 @@ export function ShoppingListPage() {
   const { canWrite } = usePermissions();
   const { showToast } = useToast();
   const locationId = activeLocationId ?? null;
-  const { entries, isLoading } = useShoppingList(locationId);
+  const { locations } = useLocationList();
+  // Which location's list to show: the active one by default, or all of them.
+  const [filter, setFilter] = useState<string | 'all' | null>(null);
+  const shownLocation = filter === 'all' ? null : (filter ?? locationId);
+  const { entries, isLoading } = useAllShoppingList(shownLocation);
+  const [groupByCat, setGroupByCat] = useState(false);
+  const [purchaseEntry, setPurchaseEntry] = useState<ShoppingListEntry | null>(null);
   const { search, sortColumn, sortDirection, setSearch, setSort } =
     useTableSearchParams<ShoppingSortColumn>('alpha');
   const debouncedSearch = useDebounce(search, 300);
@@ -74,21 +84,22 @@ export function ShoppingListPage() {
 
   async function handleAdd() {
     const name = newName.trim();
-    if (!name || !locationId) return;
+    const target = shownLocation ?? locationId;
+    if (!name || !target) return;
     try {
-      await addToShoppingList(locationId, name);
+      await addToShoppingList(target, name);
       setNewName('');
     } catch {
       showToast({ message: 'Failed to add', variant: 'error' });
     }
   }
 
-  async function handleBought(entry: ShoppingListEntry) {
+  async function handleBought(entry: ShoppingListEntry, input: PurchaseInput) {
     try {
-      const result = await markAsBought(entry.id);
+      const result = await markAsBought(entry.id, input);
       if (result.restored) {
         showToast({
-          message: `Added back to ${entry.origin_bin_name ?? 'bin'}`,
+          message: `Added to ${entry.target_bin_name ?? entry.origin_bin_name ?? 'bin'}`,
           variant: 'success',
         });
       } else {
@@ -96,6 +107,16 @@ export function ShoppingListPage() {
       }
     } catch {
       showToast({ message: 'Failed to mark bought', variant: 'error' });
+      throw new Error('purchase failed');
+    }
+  }
+
+  async function handleShare() {
+    try {
+      await navigator.clipboard.writeText(shoppingListText(visibleEntries));
+      showToast({ message: 'Shopping list copied' });
+    } catch {
+      showToast({ message: 'Could not copy the list', variant: 'error' });
     }
   }
 
@@ -137,6 +158,41 @@ export function ShoppingListPage() {
           ) : undefined
         }
       />
+
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        {locations.length > 1 && (
+          <fieldset className="flex flex-wrap gap-1 border-0 p-0 m-0">
+            <legend className="sr-only">Location</legend>
+            {[{ id: 'all', name: 'All locations' }, ...locations].map((l) => {
+              const selected = (shownLocation ?? 'all') === l.id;
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setFilter(l.id)}
+                  className={cn(
+                    'rounded-[var(--radius-full)] px-3 py-1 text-[13px] border transition-colors',
+                    selected ? 'bg-[var(--accent)] text-white border-transparent' : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]',
+                  )}
+                >
+                  {l.name}
+                </button>
+              );
+            })}
+          </fieldset>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <Button type="button" size="sm" variant={groupByCat ? 'secondary' : 'ghost'} aria-pressed={groupByCat} onClick={() => setGroupByCat((v) => !v)}>
+            Group by category
+          </Button>
+          {entries.length > 0 && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => void handleShare()}>
+              <Share2 className="h-4 w-4 mr-1.5" /> Share
+            </Button>
+          )}
+        </div>
+      </div>
 
       {(entries.length > 0 || search) && (
         <SearchInput
@@ -220,7 +276,12 @@ export function ShoppingListPage() {
               {canWrite && <span className="w-10 shrink-0" />}
             </TableHeader>
 
-            {visibleEntries.map((entry) => {
+            {(groupByCat ? groupByCategory(visibleEntries) : [{ category: '', entries: visibleEntries }]).map((group) => (
+              <Fragment key={group.category || 'all'}>
+                {group.category && (
+                  <div className="px-3 pt-3 pb-1 ui-eyebrow">{group.category}</div>
+                )}
+                {group.entries.map((entry) => {
               const BinIcon = resolveIcon(entry.origin_bin_icon ?? '');
               const colorPreset = entry.origin_bin_color
                 ? resolveColor(entry.origin_bin_color)
@@ -230,7 +291,18 @@ export function ShoppingListPage() {
                   <div className="flex-[2] min-w-0">
                     <span className="truncate font-medium text-[14px] text-[var(--text-primary)] block">
                       <Highlight text={entry.name} query={debouncedSearch} />
+                      {(entry.amount_needed ?? 1) > 1 || entry.unit_abbreviation ? (
+                        <span className="ml-1.5 font-normal text-[var(--text-secondary)]" data-testid="amount">
+                          ×{entry.amount_needed ?? 1}
+                          {entry.unit_abbreviation && entry.unit_name !== 'pcs' ? ` ${entry.unit_abbreviation}` : ''}
+                        </span>
+                      ) : null}
                     </span>
+                    {(shownLocation == null && entry.location_name) || entry.source === 'automatic' ? (
+                      <span className="block truncate text-[12px] text-[var(--text-tertiary)]">
+                        {[shownLocation == null ? entry.location_name : null, entry.source === 'automatic' ? 'Below minimum' : null].filter(Boolean).join(' · ')}
+                      </span>
+                    ) : null}
                   </div>
                   <div
                     className={cn(
@@ -238,12 +310,12 @@ export function ShoppingListPage() {
                       entry.origin_bin_trashed && 'opacity-60',
                     )}
                   >
-                    {entry.origin_bin_id ? (
+                    {entry.target_bin_id || entry.origin_bin_id ? (
                       <>
                         <BinIconBadge icon={BinIcon} colorPreset={colorPreset} />
                         <span className="truncate text-[13px] text-[var(--text-tertiary)]">
                           <Highlight
-                            text={entry.origin_bin_name ?? ''}
+                            text={entry.target_bin_name ?? entry.origin_bin_name ?? ''}
                             query={debouncedSearch}
                           />
                         </span>
@@ -259,7 +331,7 @@ export function ShoppingListPage() {
                       <Tooltip content="Mark bought">
                         <button
                           type="button"
-                          onClick={() => void handleBought(entry)}
+                          onClick={() => setPurchaseEntry(entry)}
                           aria-label={`Mark ${entry.name} bought`}
                           className="h-9 w-9 rounded-[var(--radius-lg)] flex items-center justify-center text-green-700 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-900/30 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
                         >
@@ -285,9 +357,17 @@ export function ShoppingListPage() {
                 </TableRow>
               );
             })}
+              </Fragment>
+            ))}
           </Table>
         )}
       </Crossfade>
+
+      <PurchaseDialog
+        entry={purchaseEntry}
+        onOpenChange={(v) => { if (!v) setPurchaseEntry(null); }}
+        onConfirm={handleBought}
+      />
     </div>
   );
 }
