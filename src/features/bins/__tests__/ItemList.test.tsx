@@ -16,6 +16,11 @@ vi.mock('@/features/checkouts/useCheckouts', () => ({
   checkoutItem: vi.fn().mockResolvedValue(undefined),
   returnItem: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock('@/features/stock/useStockLists', () => ({
+  useCategories: () => ({ categories: [], isLoading: false }),
+  useUnits: () => ({ units: [], isLoading: false }),
+  unitLabel: () => null,
+}));
 vi.mock('../useBins', () => ({
   removeItemFromBin: vi.fn().mockResolvedValue(undefined),
   renameItem: vi.fn().mockResolvedValue(undefined),
@@ -64,7 +69,7 @@ describe('ItemList with onItemsChange (form mode)', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /delete/i }));
 
     // After undo delay, onItemsChange should be called
-    vi.advanceTimersByTime(6000);
+    vi.advanceTimersByTime(9000);
     expect(onItemsChange).toHaveBeenCalledWith([
       { id: '2', name: 'Nails', quantity: null },
       { id: '3', name: 'Screwdriver', quantity: 1 },
@@ -292,7 +297,7 @@ describe('ItemList checkout row subline', () => {
     expect(screen.queryByText(/Out.*Jane/)).not.toBeInTheDocument();
 
     // After the undo window closes, the server DELETE fires
-    act(() => { vi.advanceTimersByTime(6000); });
+    act(() => { vi.advanceTimersByTime(9000); });
     expect(removeItemFromBin).toHaveBeenCalledWith('bin1', '1', { quiet: true });
   });
 });
@@ -461,7 +466,7 @@ describe('ItemList batched delete undo', () => {
 
     // Drain pending commit timers.
     act(() => {
-      vi.advanceTimersByTime(6000);
+      vi.advanceTimersByTime(9000);
     });
 
     // No deletes committed — all three were cancelled by the batch undo.

@@ -48,7 +48,6 @@ export async function updateQuantitySafe(
 ): Promise<QuantityOutcome> {
   try {
     const r = await updateItemQuantity(binId, itemId, quantity);
-    if (r.removed) return { ok: true, quantity: null, removed: true };
     return { ok: true, quantity: r.quantity ?? null };
   } catch (err) {
     return { ok: false, error: getErrorMessage(err, FALLBACK) };

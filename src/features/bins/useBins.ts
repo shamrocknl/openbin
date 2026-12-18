@@ -365,12 +365,12 @@ export async function renameItem(binId: string, itemId: string, name: string, qu
   if (!options?.quiet) notifyBinsChanged();
 }
 
-export async function updateItemQuantity(binId: string, itemId: string, quantity: number): Promise<{ id: string; quantity?: number; removed?: boolean }> {
-  const result = await apiFetch<{ id: string; quantity?: number; removed?: boolean }>(`/api/bins/${binId}/items/${itemId}/quantity`, {
+export async function updateItemQuantity(binId: string, itemId: string, quantity: number, options?: { quiet?: boolean }): Promise<{ id: string; quantity?: number; status?: 'in_stock' | 'out_of_stock' }> {
+  const result = await apiFetch<{ id: string; quantity?: number; status?: 'in_stock' | 'out_of_stock' }>(`/api/bins/${binId}/items/${itemId}/quantity`, {
     method: 'PATCH',
     body: { quantity },
   });
-  notifyBinsChanged();
+  if (!options?.quiet) notifyBinsChanged();
   return result;
 }
 

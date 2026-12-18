@@ -82,10 +82,60 @@ export interface Area {
 
 export type BinVisibility = 'location' | 'private';
 
+export type ItemKind = 'durable' | 'consumable' | 'perishable';
+
+export type ItemStatus = 'in_stock' | 'out_of_stock';
+
 export interface BinItem {
   id: string;
   name: string;
+  /** Whole number, 0 = out of stock. Older servers and unsaved form items may send null. */
   quantity: number | null;
+  /** Older servers omit the stock fields (treat as a durable item in stock). */
+  kind?: ItemKind;
+  category_id?: string | null;
+  unit_id?: string | null;
+  status?: ItemStatus;
+  size?: string | null;
+  owner_user_id?: string | null;
+}
+
+/** Shared (all locations) maintained lists */
+export interface Category {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  item_count: number;
+}
+
+export interface Unit {
+  id: string;
+  name: string;
+  abbreviation: string;
+  item_count: number;
+}
+
+export interface BinType {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  default_item_kind: ItemKind;
+  bin_count: number;
+}
+
+export interface ItemEvent {
+  id: string;
+  bin_id: string;
+  item_id: string | null;
+  item_name: string;
+  action: 'added' | 'used' | 'restocked' | 'used_up' | 'removed' | 'moved' | 'edited';
+  quantity_delta: number | null;
+  quantity_after: number | null;
+  detail: string | null;
+  user_name: string;
+  created_at: string;
 }
 
 export interface ItemCheckout {
@@ -128,6 +178,10 @@ export interface Bin {
   visibility: BinVisibility;
   /** 'inactive' = folded / out of use. Older servers omit it (treat as active). */
   status?: BinStatus;
+  type_id?: string | null;
+  type_name?: string | null;
+  type_icon?: string | null;
+  type_color?: string | null;
   custom_fields: Record<string, string>;
   created_at: string;
   updated_at: string;
@@ -200,7 +254,16 @@ export interface ExportBinV2 {
   id: string;
   name: string;
   location?: string;
-  items: Array<string | { name: string; quantity?: number | null }>;
+  type?: string;
+  items: Array<string | {
+    name: string;
+    quantity?: number | null;
+    kind?: ItemKind;
+    category?: string;
+    unit?: string;
+    size?: string;
+    owner?: string;
+  }>;
   notes: string;
   tags: string[];
   icon?: string;
