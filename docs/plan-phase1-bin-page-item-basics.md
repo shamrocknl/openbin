@@ -92,3 +92,11 @@ Checks before each push: `npm run check`, `npx biome check .`, targeted vitest, 
 3. **Notes editor.** TipTap (rich, about 100 KB gzipped, lazy-loaded) or a lighter Markdown textarea with a toolbar and preview (smaller, no inline checkboxes while typing)?
 4. **Size and owner.** The spec lists them with clothes but not in phase 1. I left them out; adding two nullable columns now costs almost nothing if you want them.
 5. **Type icon versus the bin's own icon and colour.** Bins already have a chosen icon and colour. I planned that the type supplies the default, and a bin's own choice wins.
+
+## 7. Decisions (2026-12-18)
+
+1. Inactive: keep the current rule. A bin that still holds items cannot be made inactive; empty it first.
+2. Categories and units: scope (per location or shared) still open, waiting on Mark.
+3. Notes: rich editor (TipTap, Markdown storage, lazy-loaded).
+4. Size and owner: in Phase 1. Migration 0015 also adds `size TEXT NULL` and `owner_user_id TEXT NULL` (FK users, ON DELETE SET NULL) to `bin_items`, with fields in the item form, API and export.
+5. Type supplies the default icon and colour; the bin's own choice wins.
