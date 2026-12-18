@@ -1,6 +1,7 @@
 import { AlignCenter, AlignLeft, ChevronDown, Columns2, Hash, Palette, QrCode, Rows2, Smile, Tag, Type } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OptionGroup } from '@/components/ui/option-group';
 import { useTerminology } from '@/lib/terminology';
@@ -50,6 +51,17 @@ export function LabelOptionsCard({ labelOptions, onUpdateOption, copies, onUpdat
 
         {expanded && (
           <div className="mt-3 space-y-4">
+            <div className="px-1">
+              <span className="text-[12px] text-[var(--text-secondary)] font-medium block mb-2">Header Text</span>
+              <Input
+                value={labelOptions.headerText ?? ''}
+                maxLength={40}
+                placeholder="e.g. OpenBin ID"
+                aria-label="Header text"
+                onChange={(e) => onUpdateOption('headerText', e.target.value)}
+              />
+            </div>
+
             <div className="px-1">
               <span className="text-[12px] text-[var(--text-secondary)] font-medium block mb-2">Font Size</span>
               <OptionGroup

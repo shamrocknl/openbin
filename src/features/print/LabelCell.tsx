@@ -20,11 +20,15 @@ interface LabelCellProps {
   showIcon?: boolean;
   showBinCode?: boolean;
   textAlign?: 'left' | 'center';
+  /** Font size multiplier; the code under the QR follows it. */
+  fontScale?: number;
+  /** Free-text header printed at the top of the label. */
+  headerText?: string;
   /** Inches of background-color bleed past each cell edge (for printer alignment tolerance). */
   bleed?: CellBleed;
 }
 
-export function LabelCell({ bin, qrDataUrl, format, labelDirection, showColorSwatch, iconSize, showQrCode = true, showBinName = true, showIcon = true, showBinCode = true, textAlign = 'center', bleed = ZERO_BLEED }: LabelCellProps) {
+export function LabelCell({ bin, qrDataUrl, format, labelDirection, showColorSwatch, iconSize, showQrCode = true, showBinName = true, showIcon = true, showBinCode = true, textAlign = 'center', fontScale = 1, headerText, bleed = ZERO_BLEED }: LabelCellProps) {
   const Icon = resolveIcon(bin.icon);
   const colorPreset = showColorSwatch && bin.color ? resolveColor(bin.color) : null;
   const resolvedIconSize = iconSize ?? '11pt';
@@ -41,6 +45,8 @@ export function LabelCell({ bin, qrDataUrl, format, labelDirection, showColorSwa
     showIcon,
     showBinCode,
     showColorSwatch: !!showColorSwatch,
+    codeScale: fontScale,
+    headerText,
   });
 
   const codeFontSize = `${layout.codeFontSizePt.toFixed(1).replace(/\.0$/, '')}pt`;
@@ -110,7 +116,7 @@ export function LabelCell({ bin, qrDataUrl, format, labelDirection, showColorSwa
     >
       {showBleed && <BleedLayer bleed={bleed} color={colorPreset.bg} />}
       <div
-        className={cellClass}
+        className="flex flex-col"
         style={{
           width: '100%',
           height: '100%',
@@ -119,21 +125,31 @@ export function LabelCell({ bin, qrDataUrl, format, labelDirection, showColorSwa
           zIndex: 1,
         }}
       >
-        {qrSection}
-        <div className={cn('min-w-0 flex flex-col', layout.isPortrait && textAlign === 'center' ? 'items-center text-center w-full' : layout.isPortrait ? 'w-full' : '')}>
-          {!layout.codeUnderQr && showBinCode && bin.short_code && (
-            <div className="label-code font-mono font-bold" style={{ fontSize: codeFontSize }}>
-              {bin.short_code}
-            </div>
-          )}
-          {showBinName && (
-            <div
-              className={cn('label-name font-semibold', layout.isPortrait && textAlign === 'center' && 'text-center')}
-              style={{ fontSize: `${layout.nameFontSizePt.toFixed(1).replace(/\.0$/, '')}pt` }}
-            >
-              <span className={cn('min-w-0', layout.useColoredCell ? 'line-clamp-2' : 'line-clamp-1')}>{bin.name}</span>
-            </div>
-          )}
+        {layout.headerText && (
+          <div
+            className={cn('label-header font-semibold truncate shrink-0', textAlign === 'center' ? 'text-center' : 'text-left')}
+            style={{ fontSize: `${layout.headerFontSizePt.toFixed(1).replace(/\.0$/, '')}pt`, lineHeight: 1.2, marginBottom: '2pt' }}
+          >
+            {layout.headerText}
+          </div>
+        )}
+        <div className={cn(cellClass, 'flex-1 min-h-0')}>
+          {qrSection}
+          <div className={cn('min-w-0 flex flex-col', layout.isPortrait && textAlign === 'center' ? 'items-center text-center w-full' : layout.isPortrait ? 'w-full' : '')}>
+            {!layout.codeUnderQr && showBinCode && bin.short_code && (
+              <div className="label-code font-mono font-bold" style={{ fontSize: codeFontSize }}>
+                {bin.short_code}
+              </div>
+            )}
+            {showBinName && (
+              <div
+                className={cn('label-name font-semibold', layout.isPortrait && textAlign === 'center' && 'text-center')}
+                style={{ fontSize: `${layout.nameFontSizePt.toFixed(1).replace(/\.0$/, '')}pt` }}
+              >
+                <span className={cn('min-w-0', layout.useColoredCell ? 'line-clamp-2' : 'line-clamp-1')}>{bin.name}</span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
