@@ -50,3 +50,10 @@ Existing bins get no type. Default units and bin types are seeded once (setting 
 
 Before updating, back up `./openbin` (SQLite file and photos). Then rebuild as above, check
 `logs prod_openbin` for the migration lines and reload the app in a private window (PWA cache).
+
+## Phase 2 update: minimum stock, shopping list and expiry
+
+Migrations 0020 to 0023 run automatically on start. They add `products` (items with the same
+name, ignoring case, become one product), `location_minimums`, `bin_items.expiry_date` and the
+amount, target bin and source columns on the shopping list. Existing items are linked to products
+during the migration. Back up `./openbin` first, rebuild as above and reload in a private window.
