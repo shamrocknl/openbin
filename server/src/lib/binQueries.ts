@@ -2,7 +2,7 @@ import { d, getDialect, query } from '../db.js';
 
 /** Shared SELECT columns for bin queries (requires b alias for bins, a alias for areas). */
 export function BIN_SELECT_COLS(): string {
-  return `b.id, b.short_code, b.location_id, b.name, b.area_id, COALESCE(a.name, '') AS area_name, COALESCE((SELECT ${d.jsonGroupArray(d.jsonObject("'id'", 'bi.id', "'name'", 'bi.name', "'quantity'", 'bi.quantity', "'kind'", 'bi.kind', "'category_id'", 'bi.category_id', "'unit_id'", 'bi.unit_id', "'status'", 'bi.status', "'size'", 'bi.size', "'owner_user_id'", 'bi.owner_user_id'))} FROM (SELECT id, name, quantity, kind, category_id, unit_id, status, size, owner_user_id FROM bin_items bi WHERE bi.bin_id = b.id AND bi.deleted_at IS NULL ORDER BY bi.position) bi), '[]') AS items, b.notes, b.tags, b.icon, b.color, b.card_style, b.created_by, COALESCE((SELECT u.display_name FROM users u WHERE u.id = b.created_by), '') AS created_by_name, b.visibility, b.status, b.created_at, b.updated_at, COALESCE((SELECT ${d.jsonGroupObject('bcfv.field_id', 'bcfv.value')} FROM bin_custom_field_values bcfv WHERE bcfv.bin_id = b.id), '{}') AS custom_fields`;
+  return `b.id, b.short_code, b.location_id, b.name, b.area_id, COALESCE(a.name, '') AS area_name, COALESCE((SELECT ${d.jsonGroupArray(d.jsonObject("'id'", 'bi.id', "'name'", 'bi.name', "'quantity'", 'bi.quantity', "'kind'", 'bi.kind', "'category_id'", 'bi.category_id', "'unit_id'", 'bi.unit_id', "'status'", 'bi.status', "'size'", 'bi.size', "'owner_user_id'", 'bi.owner_user_id'))} FROM (SELECT id, name, quantity, kind, category_id, unit_id, status, size, owner_user_id FROM bin_items bi WHERE bi.bin_id = b.id AND bi.deleted_at IS NULL ORDER BY bi.position) bi), '[]') AS items, b.notes, b.tags, b.icon, b.color, b.card_style, b.created_by, COALESCE((SELECT u.display_name FROM users u WHERE u.id = b.created_by), '') AS created_by_name, b.visibility, b.status, b.type_id, (SELECT bt.name FROM bin_types bt WHERE bt.id = b.type_id) AS type_name, (SELECT bt.icon FROM bin_types bt WHERE bt.id = b.type_id) AS type_icon, (SELECT bt.color FROM bin_types bt WHERE bt.id = b.type_id) AS type_color, b.created_at, b.updated_at, COALESCE((SELECT ${d.jsonGroupObject('bcfv.field_id', 'bcfv.value')} FROM bin_custom_field_values bcfv WHERE bcfv.bin_id = b.id), '{}') AS custom_fields`;
 }
 
 /**
@@ -40,6 +40,8 @@ export interface BinListFilterParams {
   tagMode?: 'any' | 'all';
   areaId?: string;
   areas?: string;
+  /** Comma-separated bin type ids; '__none__' matches bins without a type */
+  types?: string;
   colors?: string;
   hasItems?: string;
   hasNotes?: string;
@@ -66,7 +68,7 @@ export function buildBinListQuery(filters: BinListFilterParams): BinListQuery {
   if (filters.q?.trim()) {
     const searchTerm = filters.q.trim();
     whereClauses.push(
-      `(${d.fuzzyMatch('b.name', `$${paramIdx}`)} OR ${d.fuzzyMatch('b.notes', `$${paramIdx}`)} OR ${d.fuzzyMatch('b.short_code', `$${paramIdx}`)} OR ${d.fuzzyMatch("COALESCE(a.name, '')", `$${paramIdx}`)} OR EXISTS (SELECT 1 FROM bin_items bi WHERE bi.bin_id = b.id AND bi.deleted_at IS NULL AND ${d.fuzzyMatch('bi.name', `$${paramIdx}`)}) OR EXISTS (SELECT 1 FROM ${d.jsonEach('b.tags')} WHERE ${d.fuzzyMatch('value', `$${paramIdx}`)}) OR EXISTS (SELECT 1 FROM bin_custom_field_values bcfv WHERE bcfv.bin_id = b.id AND ${d.fuzzyMatch('bcfv.value', `$${paramIdx}`)}))`
+      `(${d.fuzzyMatch('b.name', `$${paramIdx}`)} OR ${d.fuzzyMatch('b.notes', `$${paramIdx}`)} OR ${d.fuzzyMatch('b.short_code', `$${paramIdx}`)} OR EXISTS (SELECT 1 FROM bin_types bt WHERE bt.id = b.type_id AND ${d.fuzzyMatch('bt.name', `$${paramIdx}`)}) OR EXISTS (SELECT 1 FROM bin_items bic JOIN categories cat ON cat.id = bic.category_id WHERE bic.bin_id = b.id AND bic.deleted_at IS NULL AND ${d.fuzzyMatch('cat.name', `$${paramIdx}`)}) OR ${d.fuzzyMatch("COALESCE(a.name, '')", `$${paramIdx}`)} OR EXISTS (SELECT 1 FROM bin_items bi WHERE bi.bin_id = b.id AND bi.deleted_at IS NULL AND ${d.fuzzyMatch('bi.name', `$${paramIdx}`)}) OR EXISTS (SELECT 1 FROM ${d.jsonEach('b.tags')} WHERE ${d.fuzzyMatch('value', `$${paramIdx}`)}) OR EXISTS (SELECT 1 FROM bin_custom_field_values bcfv WHERE bcfv.bin_id = b.id AND ${d.fuzzyMatch('bcfv.value', `$${paramIdx}`)}))`
     );
     params.push(searchTerm);
     paramIdx++;
@@ -128,6 +130,20 @@ export function buildBinListQuery(filters: BinListFilterParams): BinListQuery {
       params.push(filters.areaId);
       paramIdx++;
     }
+  }
+
+  // Bin type filter
+  const typeList = filters.types ? filters.types.split(',').map((t) => t.trim()).filter(Boolean) : [];
+  if (typeList.length > 0) {
+    const parts: string[] = [];
+    const realTypes = typeList.filter((t) => t !== '__none__');
+    if (realTypes.length > 0) {
+      parts.push(`b.type_id IN (${realTypes.map((_, i) => `$${paramIdx + i}`).join(', ')})`);
+      params.push(...realTypes);
+      paramIdx += realTypes.length;
+    }
+    if (typeList.includes('__none__')) parts.push('b.type_id IS NULL');
+    whereClauses.push(`(${parts.join(' OR ')})`);
   }
 
   // Color filter
