@@ -49,7 +49,7 @@ export async function handleModifyItem(action: Extract<CommandAction, { type: 'm
   const bin = await tx<{ id: string; name: string; visibility: string; created_by: string }>('SELECT id, name, visibility, created_by FROM bins WHERE id = $1 AND location_id = $2 AND deleted_at IS NULL', [action.bin_id, ctx.locationId]);
   if (bin.rows.length === 0) throw new Error(`Bin not found: ${action.bin_name}`);
   assertBinVisible(bin.rows[0], ctx.userId);
-  await tx(`UPDATE bin_items SET name = $1, updated_at = ${d.now()} WHERE bin_id = $2 AND LOWER(name) = LOWER($3)`, [action.new_item, action.bin_id, action.old_item]);
+  await tx(`UPDATE bin_items SET product_id = NULL, name = $1, updated_at = ${d.now()} WHERE bin_id = $2 AND LOWER(name) = LOWER($3)`, [action.new_item, action.bin_id, action.old_item]);
   await tx(`UPDATE bins SET updated_at = ${d.now()} WHERE id = $1`, [action.bin_id]);
   ctx.pendingActivities.push({
     locationId: ctx.locationId, userId: ctx.userId, userName: ctx.userName, authMethod: ctx.authMethod, apiKeyId: ctx.apiKeyId,

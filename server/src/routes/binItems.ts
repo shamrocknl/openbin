@@ -8,11 +8,13 @@ import {
   assertItemRefsExist,
   defaultKindForBin,
   type ItemInput,
+  normalizeExpiryDate,
   normalizeQuantity,
   parseItemInput,
   statusForQuantity,
 } from '../lib/itemFields.js';
 import { assertLocationWritable } from '../lib/planGate.js';
+import { ensureProduct, getMinimum, linkUnlinkedItems, setMinimum, syncLocationShopping, syncProductShopping } from '../lib/products.js';
 import { logRouteActivity } from '../lib/routeHelpers.js';
 import { authenticate } from '../middleware/auth.js';
 
@@ -41,9 +43,11 @@ interface ItemRow {
   owner_user_id: string | null;
   notes?: string | null;
   photo_id?: string | null;
+  product_id?: string | null;
+  expiry_date?: string | null;
 }
 
-const ITEM_COLUMNS = 'id, name, quantity, kind, category_id, unit_id, status, size, owner_user_id, notes, photo_id';
+const ITEM_COLUMNS = 'id, name, quantity, kind, category_id, unit_id, status, size, owner_user_id, notes, photo_id, product_id, expiry_date';
 
 async function getItem(binId: string, itemId: string): Promise<ItemRow> {
   const r = await query<ItemRow>(
@@ -67,6 +71,8 @@ function itemResponse(row: ItemRow, quantity = row.quantity) {
     owner_user_id: row.owner_user_id,
     notes: row.notes ?? '',
     photo_id: row.photo_id ?? null,
+    product_id: row.product_id ?? null,
+    expiry_date: row.expiry_date ?? null,
   };
 }
 
@@ -128,14 +134,14 @@ router.post('/:id/items', asyncHandler(async (req, res) => {
       const quantity = input.quantity ?? 1;
       const kind = input.kind ?? defaultKind;
       await tx(
-        `INSERT INTO bin_items (id, bin_id, name, quantity, status, kind, category_id, unit_id, size, owner_user_id, position)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [itemId, id, input.name, quantity, statusForQuantity(quantity), kind, input.categoryId ?? null, input.unitId ?? null, input.size ?? null, input.ownerUserId ?? null, nextPos++],
+        `INSERT INTO bin_items (id, bin_id, name, quantity, status, kind, category_id, unit_id, size, owner_user_id, position, expiry_date)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [itemId, id, input.name, quantity, statusForQuantity(quantity), kind, input.categoryId ?? null, input.unitId ?? null, input.size ?? null, input.ownerUserId ?? null, nextPos++, kind === 'perishable' ? (input.expiryDate ?? null) : null],
       );
       await recordItemEvent({ binId: id, itemId, itemName: input.name, action: 'added', quantityDelta: quantity, quantityAfter: quantity, userId: req.user!.id }, tx);
       newItems.push({
         id: itemId, name: input.name, quantity, kind, category_id: input.categoryId ?? null, unit_id: input.unitId ?? null,
-        status: statusForQuantity(quantity), size: input.size ?? null, owner_user_id: input.ownerUserId ?? null, notes: '', photo_id: null,
+        status: statusForQuantity(quantity), size: input.size ?? null, owner_user_id: input.ownerUserId ?? null, notes: '', photo_id: null, product_id: null, expiry_date: kind === 'perishable' ? (input.expiryDate ?? null) : null,
       });
     }
   });
@@ -236,10 +242,21 @@ router.put('/:id/items/:itemId', asyncHandler(async (req, res) => {
     owner_user_id: input.ownerUserId === undefined ? current.owner_user_id : input.ownerUserId,
     notes: input.notes === undefined ? (current.notes ?? '') : input.notes,
     photo_id: input.photoId === undefined ? (current.photo_id ?? null) : input.photoId,
+    // Only perishable items have an expiry date.
+    expiry_date: null as string | null,
+    // A renamed item is linked to the product of its new name.
+    product_id: current.name.trim().toLowerCase() === input.name.trim().toLowerCase() ? (current.product_id ?? null) : null,
   };
+  next.expiry_date = next.kind === 'perishable'
+    ? (input.expiryDate === undefined ? (current.expiry_date ?? null) : input.expiryDate)
+    : null;
   if (next.photo_id && next.photo_id !== current.photo_id) {
     const photo = await query('SELECT 1 FROM photos WHERE id = $1 AND bin_id = $2', [next.photo_id, id]);
     if (photo.rows.length === 0) throw new ValidationError('Photo does not belong to this bin');
+  }
+
+  if (input.minStock !== undefined && input.minStock !== null && next.kind === 'durable') {
+    throw new ValidationError('Minimum stock is for consumable and perishable items');
   }
 
   if (next.kind !== 'durable' && current.kind === 'durable') {
@@ -248,10 +265,18 @@ router.put('/:id/items/:itemId', asyncHandler(async (req, res) => {
   }
 
   await query(
-    `UPDATE bin_items SET name = $1, quantity = $2, status = $3, kind = $4, category_id = $5, unit_id = $6, size = $7, owner_user_id = $8, notes = $9, photo_id = $10, updated_at = ${d.now()} WHERE id = $11 AND bin_id = $12`,
-    [input.name, newQuantity, statusForQuantity(newQuantity), next.kind, next.category_id, next.unit_id, next.size, next.owner_user_id, next.notes, next.photo_id, itemId, id],
+    `UPDATE bin_items SET name = $1, quantity = $2, status = $3, kind = $4, category_id = $5, unit_id = $6, size = $7, owner_user_id = $8, notes = $9, photo_id = $10, expiry_date = $11, product_id = $12, updated_at = ${d.now()} WHERE id = $13 AND bin_id = $14`,
+    [input.name, newQuantity, statusForQuantity(newQuantity), next.kind, next.category_id, next.unit_id, next.size, next.owner_user_id, next.notes, next.photo_id, next.expiry_date, next.product_id, itemId, id],
   );
   await touchBin(id);
+
+  // Minimum stock belongs to the product at this location, not to the item.
+  await linkUnlinkedItems(access.locationId);
+  if (input.minStock !== undefined) {
+    const productId = (await query<{ product_id: string | null }>('SELECT product_id FROM bin_items WHERE id = $1', [itemId])).rows[0]?.product_id;
+    if (productId) await setMinimum(productId, access.locationId, input.minStock);
+  }
+  await syncLocationShopping(access.locationId, req.user!.id);
 
   const changes: Record<string, { old: unknown; new: unknown }> = {};
   if (current.name !== input.name) {
@@ -262,7 +287,8 @@ router.put('/:id/items/:itemId', asyncHandler(async (req, res) => {
   }
   const otherChanged = current.kind !== next.kind || current.category_id !== next.category_id || current.unit_id !== next.unit_id
     || current.size !== next.size || current.owner_user_id !== next.owner_user_id
-    || (current.notes ?? '') !== next.notes || (current.photo_id ?? null) !== next.photo_id;
+    || (current.notes ?? '') !== next.notes || (current.photo_id ?? null) !== next.photo_id
+    || (current.expiry_date ?? null) !== next.expiry_date;
   if (otherChanged) {
     changes.items_edited = { old: current.name, new: input.name };
   }
@@ -359,9 +385,11 @@ router.post('/:id/items/:itemId/restock', asyncHandler(async (req, res) => {
 
   const oldQuantity = item.quantity ?? 0;
   const newQuantity = oldQuantity + amount;
+  // Optional new expiry date for the bought batch (perishables only).
+  const expiryDate = item.kind === 'perishable' ? normalizeExpiryDate(req.body?.expiryDate) : undefined;
   await query(
-    `UPDATE bin_items SET quantity = $1, status = $2, updated_at = ${d.now()} WHERE id = $3`,
-    [newQuantity, statusForQuantity(newQuantity), itemId],
+    `UPDATE bin_items SET quantity = $1, status = $2, expiry_date = COALESCE($3, expiry_date), updated_at = ${d.now()} WHERE id = $4`,
+    [newQuantity, statusForQuantity(newQuantity), expiryDate ?? null, itemId],
   );
   await touchBin(id);
   await recordItemEvent({
@@ -391,12 +419,19 @@ router.post('/:id/items/:itemId/used-up', asyncHandler(async (req, res) => {
       'SELECT id FROM shopping_list_items WHERE location_id = $1 AND origin_bin_id = $2 AND LOWER(name) = LOWER($3)',
       [access.locationId, id, item.name],
     );
-    if (existing.rows.length === 0) {
+    // A product with a minimum is handled by its automatic entry (below), no second entry.
+    const productId = item.product_id
+      ?? (item.kind !== 'durable' ? await ensureProduct(item.name, { categoryId: item.category_id, unitId: item.unit_id }, tx) : null);
+    if (productId && !item.product_id) await tx('UPDATE bin_items SET product_id = $1 WHERE id = $2', [productId, itemId]);
+    const hasMinimum = productId ? (await getMinimum(productId, access.locationId, tx)) !== null : false;
+    if (hasMinimum) {
+      shoppingListEntryId = await syncProductShopping(access.locationId, productId as string, userId, tx);
+    } else if (existing.rows.length === 0) {
       shoppingListEntryId = generateUuid();
       await tx(
-        `INSERT INTO shopping_list_items (id, location_id, name, origin_bin_id, created_by, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [shoppingListEntryId, access.locationId, item.name, id, userId, new Date().toISOString()],
+        `INSERT INTO shopping_list_items (id, location_id, name, origin_bin_id, product_id, amount_needed, target_bin_id, source, created_by, created_at)
+         VALUES ($1, $2, $3, $4, $5, 1, $4, 'used_up', $6, $7)`,
+        [shoppingListEntryId, access.locationId, item.name, id, productId, userId, new Date().toISOString()],
       );
     }
     await recordItemEvent({

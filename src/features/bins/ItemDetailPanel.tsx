@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
 import { useLocationMembers } from '@/features/locations/useLocations';
 import { addPhoto, getPhotoThumbUrl, usePhotos } from '@/features/photos/usePhotos';
-import { updateItemDetails } from '@/features/stock/itemActions';
+import { fetchProductStock, updateItemDetails } from '@/features/stock/itemActions';
 import { fieldsForKind } from '@/features/stock/itemKindFields';
 import { createCategory, useCategories, useUnits } from '@/features/stock/useStockLists';
 import { useAuth } from '@/lib/auth';
@@ -55,6 +55,9 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
   const [pickingPhoto, setPickingPhoto] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [newCategory, setNewCategory] = useState<string | null>(null);
+  const [expiry, setExpiry] = useState('');
+  const [minStock, setMinStock] = useState('');
+  const [stockNow, setStockNow] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -68,6 +71,9 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
       setOwnerId(item.owner_user_id ?? null);
       setNotes(item.notes ?? '');
       setPhotoId(item.photo_id ?? null);
+      setExpiry(item.expiry_date ?? '');
+      setMinStock(item.min_stock != null ? String(item.min_stock) : '');
+      setStockNow(null);
       setPickingPhoto(false);
       setNewCategory(null);
       setBusy(false);
@@ -75,6 +81,17 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
   }, [open, item]);
 
   const fields = fieldsForKind(kind);
+
+  // Total stock of this product at the location, to put the minimum in context.
+  const productId = item?.product_id ?? null;
+  useEffect(() => {
+    if (!open || !productId || !activeLocationId) return;
+    let cancelled = false;
+    fetchProductStock(productId, activeLocationId)
+      .then((r) => { if (!cancelled) setStockNow(r.total); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [open, productId, activeLocationId]);
 
   function changeKind(next: ItemKind) {
     setKind(next);
@@ -107,7 +124,8 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
     }
   }
 
-  const valid = name.trim().length > 0 && quantity >= fields.minQuantity;
+  const minValid = !fields.minimumStock || minStock.trim() === '' || Number.isFinite(Number.parseInt(minStock, 10));
+  const valid = name.trim().length > 0 && quantity >= fields.minQuantity && minValid;
 
   async function save() {
     if (!item || !valid || busy) return;
@@ -123,6 +141,8 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
         ownerUserId: ownerId,
         notes,
         photoId,
+        expiryDate: fields.expiry ? (expiry || null) : undefined,
+        minStock: fields.minimumStock ? (minStock.trim() === '' ? null : Number.parseInt(minStock, 10)) : null,
       });
       onOpenChange(false);
     } catch (err) {
@@ -253,7 +273,22 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
             </FormField>
           </div>
 
-          {/* TODO(phase 2): minimum stock (fields.minimumStock) and expiry date (fields.expiry). */}
+          {fields.minimumStock && (
+            <FormField
+              label="Minimum stock"
+              htmlFor="item-min"
+              hint={stockNow != null
+                ? `Counted over all bins at this location. Now ${stockNow} in total. Below the minimum it goes on the shopping list.`
+                : 'Counted over all bins at this location. Below the minimum it goes on the shopping list.'}
+            >
+              <Input id="item-min" inputMode="numeric" className="w-28" value={minStock} onChange={(e) => setMinStock(e.target.value.replace(/[^0-9]/g, ''))} />
+            </FormField>
+          )}
+          {fields.expiry && (
+            <FormField label="Expiry date" htmlFor="item-expiry">
+              <Input id="item-expiry" type="date" className="w-48" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+            </FormField>
+          )}
 
           <div className="flex gap-3">
             <FormField label="Size" htmlFor="item-size" hint="e.g. 40, M, 152" className="flex-1">

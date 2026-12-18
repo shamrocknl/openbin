@@ -21,6 +21,20 @@ export interface ItemInput {
   ownerUserId?: string | null;
   notes?: string;
   photoId?: string | null;
+  /** YYYY-MM-DD; null clears it. */
+  expiryDate?: string | null;
+  /** Minimum stock of the item's product at its location; null or 0 removes it. */
+  minStock?: number | null;
+}
+
+/** Accepts YYYY-MM-DD for a real calendar date; empty or null means no date. */
+export function normalizeExpiryDate(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new ValidationError('expiryDate must be YYYY-MM-DD');
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw new ValidationError('expiryDate is not a valid date');
+  return value;
 }
 
 export function isItemKind(value: unknown): value is ItemKindValue {
@@ -89,6 +103,14 @@ export function parseItemInput(raw: unknown): ItemInput | null {
     if (typeof o.notes !== 'string') throw new ValidationError('notes must be text');
     if (o.notes.length > 2000) throw new ValidationError('notes must be 2000 characters or fewer');
     input.notes = o.notes;
+  }
+  const expiry = normalizeExpiryDate(pick(o, 'expiryDate', 'expiry_date'));
+  if (expiry !== undefined) input.expiryDate = expiry;
+  if (o.minStock !== undefined) {
+    if (o.minStock !== null && (typeof o.minStock !== 'number' || !Number.isFinite(o.minStock) || o.minStock < 0)) {
+      throw new ValidationError('minStock must be a whole number of 0 or more');
+    }
+    input.minStock = o.minStock === null ? null : Math.floor(o.minStock);
   }
   const photoId = optionalId(pick(o, 'photoId', 'photo_id'), 'photoId');
   if (photoId !== undefined) input.photoId = photoId;

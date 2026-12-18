@@ -4,6 +4,8 @@ import { asyncHandler } from '../lib/asyncHandler.js';
 import { requireMemberOrAbove, verifyBinAccess } from '../lib/binAccess.js';
 import { NotFoundError, ValidationError } from '../lib/httpErrors.js';
 import { recordItemEvent } from '../lib/itemEvents.js';
+import { defaultKindForBin, normalizeExpiryDate } from '../lib/itemFields.js';
+import { syncLocationShopping } from '../lib/products.js';
 import { logRouteActivity } from '../lib/routeHelpers.js';
 import { authenticate } from '../middleware/auth.js';
 import { requireLocationMember } from '../middleware/locationAccess.js';
@@ -117,6 +119,83 @@ export default binShoppingListRouter;
 export const locationShoppingListRouter = Router();
 locationShoppingListRouter.use(authenticate);
 
+interface ShoppingRow {
+  id: string;
+  location_id: string;
+  location_name: string;
+  name: string;
+  origin_bin_id: string | null;
+  origin_bin_name: string | null;
+  origin_bin_icon: string | null;
+  origin_bin_color: string | null;
+  origin_bin_deleted_at: string | null;
+  product_id: string | null;
+  amount_needed: number;
+  source: string;
+  target_bin_id: string | null;
+  target_bin_name: string | null;
+  category_id: string | null;
+  category_name: string | null;
+  unit_name: string | null;
+  unit_abbreviation: string | null;
+  created_by: string | null;
+  created_by_name: string | null;
+  created_at: string;
+}
+
+/** Entries of the given locations that this user may see, newest first. */
+async function listEntries(locationIds: string[], userId: string) {
+  if (locationIds.length === 0) return [];
+  const marks = locationIds.map((_, i) => `$${i + 2}`).join(', ');
+  const result = await query<ShoppingRow>(
+    `SELECT s.id, s.location_id, l.name AS location_name, s.name, s.origin_bin_id,
+            b.name AS origin_bin_name, b.icon AS origin_bin_icon, b.color AS origin_bin_color,
+            b.deleted_at AS origin_bin_deleted_at,
+            s.product_id, s.amount_needed, s.source, s.target_bin_id, tb.name AS target_bin_name,
+            p.category_id, c.name AS category_name, un.name AS unit_name, un.abbreviation AS unit_abbreviation,
+            s.created_by, u.display_name AS created_by_name, s.created_at
+     FROM shopping_list_items s
+     JOIN locations l ON l.id = s.location_id
+     LEFT JOIN bins b ON b.id = s.origin_bin_id
+     LEFT JOIN bins tb ON tb.id = s.target_bin_id
+     LEFT JOIN products p ON p.id = s.product_id
+     LEFT JOIN categories c ON c.id = p.category_id
+     LEFT JOIN units un ON un.id = p.default_unit_id
+     LEFT JOIN users u ON u.id = s.created_by
+     WHERE s.location_id IN (${marks})
+       AND (
+         s.origin_bin_id IS NULL
+         OR b.visibility = 'location'
+         OR (b.visibility = 'private' AND b.created_by = $1)
+       )
+     ORDER BY s.created_at DESC`,
+    [userId, ...locationIds],
+  );
+  return result.rows.map((r) => ({
+    id: r.id,
+    location_id: r.location_id,
+    location_name: r.location_name,
+    name: r.name,
+    origin_bin_id: r.origin_bin_id,
+    origin_bin_name: r.origin_bin_name,
+    origin_bin_icon: r.origin_bin_icon,
+    origin_bin_color: r.origin_bin_color,
+    origin_bin_trashed: r.origin_bin_deleted_at !== null,
+    product_id: r.product_id,
+    amount_needed: Number(r.amount_needed ?? 1),
+    source: r.source,
+    target_bin_id: r.target_bin_id,
+    target_bin_name: r.target_bin_name,
+    category_id: r.category_id,
+    category_name: r.category_name,
+    unit_name: r.unit_name,
+    unit_abbreviation: r.unit_abbreviation,
+    created_by: r.created_by,
+    created_by_name: r.created_by_name ?? '',
+    created_at: r.created_at,
+  }));
+}
+
 // GET /api/locations/:locationId/shopping-list
 locationShoppingListRouter.get(
   '/:locationId/shopping-list',
@@ -124,51 +203,9 @@ locationShoppingListRouter.get(
   asyncHandler(async (req, res) => {
     const { locationId } = req.params;
     const userId = req.user!.id;
-
-    const result = await query<{
-      id: string;
-      location_id: string;
-      name: string;
-      origin_bin_id: string | null;
-      origin_bin_name: string | null;
-      origin_bin_icon: string | null;
-      origin_bin_color: string | null;
-      origin_bin_deleted_at: string | null;
-      created_by: string;
-      created_by_name: string;
-      created_at: string;
-    }>(
-      `SELECT s.id, s.location_id, s.name, s.origin_bin_id,
-              b.name AS origin_bin_name, b.icon AS origin_bin_icon, b.color AS origin_bin_color,
-              b.deleted_at AS origin_bin_deleted_at,
-              s.created_by, u.display_name AS created_by_name, s.created_at
-       FROM shopping_list_items s
-       LEFT JOIN bins b ON b.id = s.origin_bin_id
-       JOIN users u ON u.id = s.created_by
-       WHERE s.location_id = $1
-         AND (
-           s.origin_bin_id IS NULL
-           OR b.visibility = 'location'
-           OR (b.visibility = 'private' AND b.created_by = $2)
-         )
-       ORDER BY s.created_at DESC`,
-      [locationId, userId],
-    );
-
-    const rows = result.rows.map((r) => ({
-      id: r.id,
-      location_id: r.location_id,
-      name: r.name,
-      origin_bin_id: r.origin_bin_id,
-      origin_bin_name: r.origin_bin_name,
-      origin_bin_icon: r.origin_bin_icon,
-      origin_bin_color: r.origin_bin_color,
-      origin_bin_trashed: r.origin_bin_deleted_at !== null,
-      created_by: r.created_by,
-      created_by_name: r.created_by_name,
-      created_at: r.created_at,
-    }));
-
+    // Entries for products below their minimum are brought up to date whenever the list is read.
+    await syncLocationShopping(locationId, userId);
+    const rows = await listEntries([locationId], userId);
     res.json({ results: rows, count: rows.length });
   }),
 );
@@ -177,7 +214,19 @@ locationShoppingListRouter.get(
 export const shoppingListRouter = Router();
 shoppingListRouter.use(authenticate);
 
-// POST /api/shopping-list/:id/purchase — mark bought (+ re-add to origin)
+// GET /api/shopping-list?location_id= — entries across all of the user's locations (or one)
+shoppingListRouter.get('/', asyncHandler(async (req, res) => {
+  const userId = req.user!.id;
+  const filter = typeof req.query.location_id === 'string' && req.query.location_id ? req.query.location_id : null;
+  const mine = await query<{ location_id: string }>('SELECT location_id FROM location_members WHERE user_id = $1', [userId]);
+  let ids = mine.rows.map((r) => r.location_id);
+  if (filter) ids = ids.filter((l) => l === filter);
+  for (const locationId of ids) await syncLocationShopping(locationId, userId);
+  const rows = await listEntries(ids, userId);
+  res.json({ results: rows, count: rows.length });
+}));
+
+// POST /api/shopping-list/:id/purchase { amount?, binId?, expiryDate? } — bought: quantity goes up in the bin
 shoppingListRouter.post('/:id/purchase', asyncHandler(async (req, res) => {
   const { id } = req.params;
   const userId = req.user!.id;
@@ -187,74 +236,105 @@ shoppingListRouter.post('/:id/purchase', asyncHandler(async (req, res) => {
     location_id: string;
     name: string;
     origin_bin_id: string | null;
+    product_id: string | null;
+    amount_needed: number;
+    target_bin_id: string | null;
   }>(
-    'SELECT id, location_id, name, origin_bin_id FROM shopping_list_items WHERE id = $1',
+    'SELECT id, location_id, name, origin_bin_id, product_id, amount_needed, target_bin_id FROM shopping_list_items WHERE id = $1',
     [id],
   );
   if (entry.rows.length === 0) throw new NotFoundError('Shopping list entry not found');
-
   const row = entry.rows[0];
 
   await requireMemberOrAbove(row.location_id, userId, 'mark shopping list item as bought');
 
+  const rawAmount = req.body?.amount ?? row.amount_needed ?? 1;
+  if (typeof rawAmount !== 'number' || !Number.isFinite(rawAmount) || rawAmount < 1) {
+    throw new ValidationError('amount must be a whole number of 1 or more');
+  }
+  const amount = Math.floor(rawAmount);
+  const expiryDate = normalizeExpiryDate(req.body?.expiryDate);
+  const explicitBin = typeof req.body?.binId === 'string' && req.body.binId !== '';
+  const binId: string | null = explicitBin ? req.body.binId : (row.target_bin_id ?? row.origin_bin_id);
+
   let restored: { binId: string; itemId: string; name: string } | null = null;
   let restoredBinName: string | null = null;
-  if (row.origin_bin_id) {
-    const bin = await query<{ id: string; name: string; deleted_at: string | null; visibility: string; created_by: string | null }>(
-      'SELECT id, name, deleted_at, visibility, created_by FROM bins WHERE id = $1',
-      [row.origin_bin_id],
+  if (binId) {
+    const bin = await query<{ id: string; name: string; location_id: string; deleted_at: string | null; visibility: string; created_by: string | null; status: string | null }>(
+      'SELECT id, name, location_id, deleted_at, visibility, created_by, status FROM bins WHERE id = $1',
+      [binId],
     );
     const b = bin.rows[0];
     const binVisible = b
       && b.deleted_at === null
       && (b.visibility === 'location' || b.created_by === userId);
-    if (binVisible) {
+    if (explicitBin && (!binVisible || b.location_id !== row.location_id)) {
+      throw new ValidationError('Choose a bin of this location');
+    }
+    if (explicitBin && (b.status ?? 'active') !== 'active') {
+      throw new ValidationError('Inactive bins cannot hold items');
+    }
+    if (binVisible && b.location_id === row.location_id) {
       restoredBinName = b.name;
-      const posResult = await query<{ max_pos: number | null }>(
-        'SELECT MAX(position) AS max_pos FROM bin_items WHERE bin_id = $1',
-        [row.origin_bin_id],
-      );
-      const nextPos = (posResult.rows[0]?.max_pos ?? -1) + 1;
-      let newItemId = generateUuid();
       const nowIso = new Date().toISOString();
-      const originBinId = row.origin_bin_id;
-      // An item that was "used up" stays in its bin at quantity 0: restock that one
-      // instead of adding a duplicate next to it.
-      const outOfStock = await query<{ id: string }>(
-        'SELECT id FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL AND quantity = 0 AND LOWER(name) = LOWER($2) ORDER BY position LIMIT 1',
-        [originBinId, row.name],
-      );
-      const existingId = outOfStock.rows[0]?.id;
-      await withTransaction(async (txQuery) => {
-        if (existingId) {
-          newItemId = existingId;
-          await txQuery(
-            `UPDATE bin_items SET quantity = 1, status = 'in_stock', updated_at = $1 WHERE id = $2`,
-            [nowIso, existingId],
+      let itemId = '';
+      await withTransaction(async (tx) => {
+        // Restock the matching item in this bin (a used-up one first); otherwise add it.
+        const match = await tx<{ id: string; name: string; quantity: number | null; kind: string }>(
+          `SELECT id, name, quantity, kind FROM bin_items
+           WHERE bin_id = $1 AND deleted_at IS NULL
+             AND ((product_id IS NOT NULL AND product_id = $2) OR LOWER(name) = LOWER($3))
+           ORDER BY CASE WHEN quantity = 0 THEN 0 ELSE 1 END, position LIMIT 1`,
+          [b.id, row.product_id, row.name],
+        );
+        const found = match.rows[0];
+        if (found) {
+          itemId = found.id;
+          const after = (found.quantity ?? 0) + amount;
+          await tx(
+            `UPDATE bin_items SET quantity = $1, status = 'in_stock', expiry_date = COALESCE($2, expiry_date), updated_at = $3 WHERE id = $4`,
+            [after, found.kind === 'perishable' ? (expiryDate ?? null) : null, nowIso, found.id],
           );
           await recordItemEvent({
-            binId: originBinId, itemId: existingId, itemName: row.name, action: 'restocked',
-            quantityDelta: 1, quantityAfter: 1, detail: 'bought', userId,
-          }, txQuery);
+            binId: b.id, itemId, itemName: found.name, action: 'restocked',
+            quantityDelta: amount, quantityAfter: after, detail: 'bought', userId,
+          }, tx);
         } else {
-          await txQuery(
-            `INSERT INTO bin_items (id, bin_id, name, quantity, position, created_at, updated_at)
-             VALUES ($1, $2, $3, 1, $4, $5, $6)`,
-            [newItemId, originBinId, row.name, nextPos, nowIso, nowIso],
+          // Copy kind, category and unit from the same product elsewhere, else the bin type default.
+          const template = await tx<{ kind: string; category_id: string | null; unit_id: string | null }>(
+            `SELECT bi.kind, bi.category_id, bi.unit_id FROM bin_items bi JOIN bins bb ON bb.id = bi.bin_id
+             WHERE bb.location_id = $1 AND bi.deleted_at IS NULL AND bi.product_id IS NOT NULL AND bi.product_id = $2
+             ORDER BY bi.updated_at DESC LIMIT 1`,
+            [row.location_id, row.product_id],
           );
+          const kind = template.rows[0]?.kind ?? await defaultKindForBin(b.id, tx);
+          const posResult = await tx<{ max_pos: number | null }>('SELECT MAX(position) AS max_pos FROM bin_items WHERE bin_id = $1', [b.id]);
+          itemId = generateUuid();
+          await tx(
+            `INSERT INTO bin_items (id, bin_id, name, quantity, status, kind, category_id, unit_id, product_id, expiry_date, position, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, 'in_stock', $5, $6, $7, $8, $9, $10, $11, $12)`,
+            [itemId, b.id, row.name, amount, kind, template.rows[0]?.category_id ?? null, template.rows[0]?.unit_id ?? null, row.product_id, kind === 'perishable' ? (expiryDate ?? null) : null, (posResult.rows[0]?.max_pos ?? -1) + 1, nowIso, nowIso],
+          );
+          await recordItemEvent({
+            binId: b.id, itemId, itemName: row.name, action: 'added',
+            quantityDelta: amount, quantityAfter: amount, detail: 'bought', userId,
+          }, tx);
         }
-        await txQuery(`UPDATE bins SET updated_at = $1 WHERE id = $2`, [nowIso, originBinId]);
-        await txQuery('DELETE FROM shopping_list_items WHERE id = $1', [id]);
+        await tx('UPDATE bins SET updated_at = $1 WHERE id = $2', [nowIso, b.id]);
+        await tx('DELETE FROM shopping_list_items WHERE id = $1', [id]);
       });
-      restored = { binId: originBinId, itemId: newItemId, name: row.name };
+      restored = { binId: b.id, itemId, name: row.name };
     } else {
-      // Origin bin is gone/invisible — just delete the entry.
+      // Origin bin is gone or invisible: just delete the entry.
       await query('DELETE FROM shopping_list_items WHERE id = $1', [id]);
     }
   } else {
-    // No origin — just delete the entry.
+    // No bin: just delete the entry.
     await query('DELETE FROM shopping_list_items WHERE id = $1', [id]);
   }
+
+  // A partial purchase leaves the rest on the automatic list.
+  await syncLocationShopping(row.location_id, userId);
 
   logRouteActivity(req, {
     locationId: row.location_id,
@@ -265,7 +345,7 @@ shoppingListRouter.post('/:id/purchase', asyncHandler(async (req, res) => {
     changes: {
       purchased: {
         old: row.name,
-        new: restoredBinName ? `→ ${restoredBinName}` : null,
+        new: restoredBinName ? `${amount} → ${restoredBinName}` : null,
       },
     },
   });

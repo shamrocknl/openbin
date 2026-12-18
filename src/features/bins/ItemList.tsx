@@ -6,6 +6,7 @@ import { type SortDirection, SortHeader } from '@/components/ui/sort-header';
 import { useToast } from '@/components/ui/toast';
 import { checkoutItem, returnItem } from '@/features/checkouts/useCheckouts';
 import { addItemsToShoppingList, removeFromShoppingList } from '@/features/shopping-list/useShoppingList';
+import { expirySummary } from '@/features/stock/expiry';
 import { consumeItem, markItemUsedUp, moveItem, removeItem, restockItem, restoreItem, updateItemsKindCategory } from '@/features/stock/itemActions';
 import { unitLabel, useCategories, useUnits } from '@/features/stock/useStockLists';
 import { Events, notify } from '@/lib/eventBus';
@@ -18,7 +19,7 @@ import { ItemListCheckoutRow } from './ItemListCheckoutRow';
 import { ItemListPagination } from './ItemListPagination';
 import { ItemListReadOnlyRow } from './ItemListReadOnlyRow';
 import { ItemListRow } from './ItemListRow';
-import { ACTIONS_COL_WIDTH, QTY_COL_WIDTH, QTY_STEPPER_HEADER_WIDTH } from './itemListLayout';
+import { ACTIONS_COL_WIDTH, EXPIRY_COL_WIDTH, QTY_COL_WIDTH, QTY_STEPPER_HEADER_WIDTH } from './itemListLayout';
 import { type SortColumn, sortBinItems } from './itemListSort';
 import { removeItemFromBin, renameItem, reorderItems, updateItemQuantity } from './useBins';
 import { useItemPageSize } from './useItemPageSize';
@@ -314,11 +315,11 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
     }
   }
 
-  async function handleRestock(itemId: string, amount: number) {
+  async function handleRestock(itemId: string, amount: number, expiryDate?: string) {
     if (!binId) return;
     try {
-      const r = await restockItem(binId, itemId, amount);
-      patchLocal(itemId, { quantity: r.quantity, status: r.status });
+      const r = await restockItem(binId, itemId, amount, false, expiryDate);
+      patchLocal(itemId, { quantity: r.quantity, status: r.status, ...(expiryDate ? { expiry_date: expiryDate } : {}) });
     } catch {
       showToast({ message: 'Failed to restock item', variant: 'error' });
     }
@@ -455,9 +456,14 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
 
   const itemWord = displayItems.length === 1 ? 'Item' : 'Items';
   const outOfStockCount = displayItems.filter((i) => i.quantity === 0).length;
+  const expiryCounts = expirySummary(displayItems);
+  const showExpiryCol = displayItems.some((i) => !!i.expiry_date);
   const headerCount = (filterQuery
     ? `${filteredItems.length} of ${displayItems.length} ${itemWord}`
-    : `${displayItems.length} ${itemWord}`) + (outOfStockCount > 0 ? ` · ${outOfStockCount} out of stock` : '');
+    : `${displayItems.length} ${itemWord}`)
+    + (outOfStockCount > 0 ? ` · ${outOfStockCount} out of stock` : '')
+    + (expiryCounts.thisWeek > 0 ? ` · ${expiryCounts.thisWeek} expires this week` : '')
+    + (expiryCounts.expired > 0 ? ` · ${expiryCounts.expired} expired` : '');
   const showSortHeaders = !readOnly && effectiveItems.length >= 2;
 
   function itemSubline(item: BinItem): string | null {
@@ -550,11 +556,15 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
               {showSortHeaders ? (
                 <>
                   <SortHeader label="Name" column="name" currentColumn={sortColumn} currentDirection={sortDirection} onSort={handleHeaderSort} className="flex-1" />
+                  {showExpiryCol && (
+                    <SortHeader label="Expiry" column="expiry" currentColumn={sortColumn} currentDirection={sortDirection} onSort={handleHeaderSort} className={cn(EXPIRY_COL_WIDTH, 'hidden sm:flex justify-end')} />
+                  )}
                   <SortHeader label="Qty" column="qty" currentColumn={sortColumn} currentDirection={sortDirection} onSort={handleHeaderSort} defaultDirection="desc" className={cn(binId ? QTY_STEPPER_HEADER_WIDTH : QTY_COL_WIDTH, 'justify-end')} />
                 </>
               ) : (
                 <>
                   <span className="ui-col-header flex-1">Name</span>
+                  {showExpiryCol && <span className={cn('ui-col-header', EXPIRY_COL_WIDTH, 'hidden sm:block text-right')}>Expiry</span>}
                   <span className={cn('ui-col-header', binId ? QTY_STEPPER_HEADER_WIDTH : QTY_COL_WIDTH, 'text-right')}>Qty</span>
                 </>
               )}
@@ -595,6 +605,8 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
                         unit={unitLabel(item.unit_id ? unitById.get(item.unit_id) : undefined)}
                         subline={itemSubline(item)}
                         outOfStock={item.quantity === 0}
+                        expiryDate={item.expiry_date}
+                        showExpiryCol={showExpiryCol}
                         saved={savedIds.has(item.id)}
                         onStep={binId ? (delta) => handleStep(item.id, delta) : undefined}
                         onSave={(value, qty) => handleSaveEdit(item.id, value, qty)}
@@ -651,8 +663,9 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
             mode={amountDialog?.mode ?? 'use'}
             itemName={amountItem?.name ?? ''}
             unit={unitLabel(amountItem?.unit_id ? unitById.get(amountItem.unit_id) : undefined)}
-            onConfirm={(amount) => (amountDialog?.mode === 'restock'
-              ? handleRestock(amountDialog.itemId, amount)
+            askExpiry={amountItem?.kind === 'perishable'}
+            onConfirm={(amount, expiry) => (amountDialog?.mode === 'restock'
+              ? handleRestock(amountDialog.itemId, amount, expiry)
               : handleUse(amountDialog?.itemId ?? '', amount))}
           />
           <MoveItemDialog

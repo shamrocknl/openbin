@@ -102,11 +102,12 @@ describe('mutations', () => {
       restored: { binId: 'b1', itemId: 'i1', name: 'Milk' },
     });
 
-    const res = await markAsBought('e1');
+    const res = await markAsBought('e1', { amount: 3, binId: 'b1', expiryDate: '2027-05-01' });
 
     expect(res.restored?.binId).toBe('b1');
     expect(mockedApiFetch).toHaveBeenCalledWith('/api/shopping-list/e1/purchase', {
       method: 'POST',
+      body: { amount: 3, binId: 'b1', expiryDate: '2027-05-01' },
     });
   });
 

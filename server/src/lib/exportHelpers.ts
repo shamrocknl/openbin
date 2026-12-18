@@ -32,6 +32,8 @@ export interface ExportItem {
   unit?: string;
   size?: string;
   owner?: string;
+  /** YYYY-MM-DD, perishable items only. */
+  expiryDate?: string;
 }
 
 export interface ExportBin {
@@ -218,6 +220,7 @@ type RawExportItem = {
   unit_id?: string | null;
   size?: string | null;
   owner_user_id?: string | null;
+  expiry_date?: string | null;
 };
 
 /**
@@ -238,6 +241,7 @@ export function extractItemsWithQuantity(items: unknown, lookups?: ExportLookups
     if (i.size) out.size = i.size;
     const owner = i.owner_user_id ? lookups?.owners.get(i.owner_user_id) : undefined;
     if (owner) out.owner = owner;
+    if (i.kind === 'perishable' && i.expiry_date) out.expiryDate = i.expiry_date;
     return Object.keys(out).length === 1 ? out.name : out;
   });
 }
@@ -435,10 +439,14 @@ export async function insertBinItems(binId: string, items: Array<string | Export
       ownerId = owner.rows[0]?.id ?? null;
     }
     const size = typeof obj.size === 'string' && obj.size.trim() ? obj.size.trim().slice(0, 40) : null;
+    const expiry =
+      kind === 'perishable' && typeof obj.expiryDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.expiryDate)
+        ? obj.expiryDate
+        : null;
     await q(
-      `INSERT INTO bin_items (id, bin_id, name, quantity, status, kind, category_id, unit_id, size, owner_user_id, position)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [generateUuid(), binId, name, qty, qty <= 0 ? 'out_of_stock' : 'in_stock', kind, categoryId, unitId, size, ownerId, i]
+      `INSERT INTO bin_items (id, bin_id, name, quantity, status, kind, category_id, unit_id, size, owner_user_id, expiry_date, position)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [generateUuid(), binId, name, qty, qty <= 0 ? 'out_of_stock' : 'in_stock', kind, categoryId, unitId, size, ownerId, expiry, i]
     );
   }
 }

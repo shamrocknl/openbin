@@ -15,3 +15,23 @@ describe('BinTitle', () => {
     expect(container.textContent).toBe('QWRBET');
   });
 });
+
+describe('BinTitle expiry marker', () => {
+  const base = { short_code: 'QWRBET', name: 'Pantry', status: 'active' as const };
+  const day = (offset: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  it('is red when an item has expired, amber within 14 days, and absent otherwise', () => {
+    const { rerender } = render(<BinTitle bin={{ ...base, earliest_expiry: day(-1) }} />);
+    expect(screen.getByTestId('expiry-marker')).toHaveTextContent('Expired');
+    rerender(<BinTitle bin={{ ...base, earliest_expiry: day(14) }} />);
+    expect(screen.getByTestId('expiry-marker')).toHaveTextContent('Expires soon');
+    rerender(<BinTitle bin={{ ...base, earliest_expiry: day(15) }} />);
+    expect(screen.queryByTestId('expiry-marker')).toBeNull();
+    rerender(<BinTitle bin={{ ...base, earliest_expiry: null }} />);
+    expect(screen.queryByTestId('expiry-marker')).toBeNull();
+  });
+});

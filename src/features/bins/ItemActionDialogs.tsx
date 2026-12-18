@@ -14,16 +14,20 @@ interface ItemAmountDialogProps {
   mode: 'use' | 'restock';
   itemName: string;
   unit?: string | null;
-  onConfirm: (amount: number) => Promise<void> | void;
+  /** Restock only: ask for the expiry date of the new batch (perishables). */
+  askExpiry?: boolean;
+  onConfirm: (amount: number, expiryDate?: string) => Promise<void> | void;
 }
 
-export function ItemAmountDialog({ open, onOpenChange, mode, itemName, unit, onConfirm }: ItemAmountDialogProps) {
+export function ItemAmountDialog({ open, onOpenChange, mode, itemName, unit, askExpiry, onConfirm }: ItemAmountDialogProps) {
   const [value, setValue] = useState('1');
+  const [expiry, setExpiry] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (open) {
       setValue('1');
+      setExpiry('');
       setBusy(false);
     }
   }, [open]);
@@ -35,7 +39,7 @@ export function ItemAmountDialog({ open, onOpenChange, mode, itemName, unit, onC
     if (!valid || busy) return;
     setBusy(true);
     try {
-      await onConfirm(amount);
+      await onConfirm(amount, expiry || undefined);
       onOpenChange(false);
     } finally {
       setBusy(false);
@@ -68,6 +72,12 @@ export function ItemAmountDialog({ open, onOpenChange, mode, itemName, unit, onC
           />
           {unit && <span className="text-[14px] text-[var(--text-secondary)]">{unit}</span>}
         </div>
+        {mode === 'restock' && askExpiry && (
+          <div className="pb-2 flex items-center gap-2">
+            <label htmlFor="restock-expiry" className="text-[14px] text-[var(--text-secondary)]">New expiry date</label>
+            <Input id="restock-expiry" type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} className="w-44" />
+          </div>
+        )}
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={() => void submit()} disabled={!valid || busy}>

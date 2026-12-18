@@ -1,10 +1,11 @@
 import { Highlight } from '@/components/ui/highlight';
+import { expiryState, formatExpiry } from '@/features/stock/expiry';
 import { isBinInactive } from '@/lib/binLabel';
 import { cn } from '@/lib/utils';
 import type { Bin } from '@/types';
 
 interface BinTitleProps {
-  bin: Pick<Bin, 'short_code' | 'name' | 'status'>;
+  bin: Pick<Bin, 'short_code' | 'name' | 'status'> & { earliest_expiry?: string | null };
   searchQuery?: string;
   className?: string;
   /** Hide the "Inactive" pill (e.g. where status is shown elsewhere). */
@@ -33,6 +34,24 @@ export function BinTitle({ bin, searchQuery = '', className, hideStatus }: BinTi
       >
         <Highlight text={bin.short_code} query={searchQuery} />
       </span>
+      {(() => {
+        const state = expiryState(bin.earliest_expiry);
+        if (state !== 'expired' && state !== 'soon') return null;
+        return (
+          <span
+            data-testid="expiry-marker"
+            title={`${state === 'expired' ? 'Expired' : 'Expires'} ${formatExpiry(bin.earliest_expiry as string)}`}
+            className={cn(
+              'shrink-0 self-center rounded-[var(--radius-full)] px-1.5 py-px text-[10px] font-medium uppercase tracking-wide',
+              state === 'expired'
+                ? 'bg-[var(--destructive-soft)] text-[var(--destructive)]'
+                : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+            )}
+          >
+            {state === 'expired' ? 'Expired' : 'Expires soon'}
+          </span>
+        );
+      })()}
       {!hideStatus && isBinInactive(bin) && (
         <span className="shrink-0 self-center rounded-[var(--radius-full)] bg-[var(--bg-input)] px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-[var(--text-tertiary)]">
           Inactive
