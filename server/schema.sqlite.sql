@@ -184,8 +184,8 @@ CREATE INDEX IF NOT EXISTS idx_shopping_list_items_location
   ON shopping_list_items(location_id);
 CREATE INDEX IF NOT EXISTS idx_shopping_list_items_bin
   ON shopping_list_items(origin_bin_id);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_shopping_auto_unique
-  ON shopping_list_items(location_id, product_id) WHERE source = 'automatic';
+-- idx_shopping_auto_unique and idx_bin_items_product are created after the migrations
+-- (src/db/init.ts): this file runs on every start, before an old database has the columns.
 
 CREATE TABLE IF NOT EXISTS products (
   id              TEXT PRIMARY KEY,
@@ -195,7 +195,6 @@ CREATE TABLE IF NOT EXISTS products (
   default_unit_id TEXT REFERENCES units(id) ON DELETE SET NULL,
   created_at      TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE INDEX IF NOT EXISTS idx_bin_items_product ON bin_items(product_id);
 
 CREATE TABLE IF NOT EXISTS location_minimums (
   product_id  TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
