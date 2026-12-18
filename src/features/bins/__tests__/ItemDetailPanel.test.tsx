@@ -18,7 +18,10 @@ vi.mock('@/features/stock/useStockLists', () => ({
   useUnits: () => ({ units: [{ id: 'u1', name: 'can', abbreviation: 'can', item_count: 1 }] }),
   createCategory: vi.fn().mockResolvedValue({ id: 'c2', name: 'Tools' }),
 }));
-vi.mock('@/features/stock/itemActions', () => ({ updateItemDetails: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('@/features/stock/itemActions', () => ({
+  updateItemDetails: vi.fn().mockResolvedValue(undefined),
+  fetchProductStock: vi.fn().mockResolvedValue({ total: 4, min_stock: 6 }),
+}));
 
 const { updateItemDetails } = await import('@/features/stock/itemActions');
 const { createCategory } = await import('@/features/stock/useStockLists');
@@ -78,6 +81,39 @@ describe('ItemDetailPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use this photo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateItemDetails).toHaveBeenCalledWith('bin1', 'd', expect.objectContaining({ photoId: 'ph1' })));
+  });
+});
+
+describe('ItemDetailPanel minimum stock and expiry', () => {
+  const pasta: BinItem = { id: 'p', name: 'Pasta', quantity: 2, kind: 'perishable', product_id: 'prod1', min_stock: 6, expiry_date: '2027-02-01' };
+
+  it('shows minimum stock for consumable and perishable, expiry for perishable only', () => {
+    renderPanel(pasta);
+    expect(screen.getByLabelText('Minimum stock')).toHaveValue('6');
+    expect(screen.getByLabelText('Expiry date')).toHaveValue('2027-02-01');
+    fireEvent.click(screen.getByRole('radio', { name: 'Consumable' }));
+    expect(screen.getByLabelText('Minimum stock')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Expiry date')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Durable' }));
+    expect(screen.queryByLabelText('Minimum stock')).not.toBeInTheDocument();
+  });
+
+  it('shows the total stock at the location next to the minimum', async () => {
+    renderPanel(pasta);
+    expect(await screen.findByText(/Now 4 in total/)).toBeInTheDocument();
+  });
+
+  it('saves minimum stock and expiry, and clears them when emptied', async () => {
+    renderPanel(pasta);
+    fireEvent.change(screen.getByLabelText('Minimum stock'), { target: { value: '8' } });
+    fireEvent.change(screen.getByLabelText('Expiry date'), { target: { value: '2027-03-15' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateItemDetails).toHaveBeenCalledWith('bin1', 'p', expect.objectContaining({ minStock: 8, expiryDate: '2027-03-15' })));
+    vi.clearAllMocks();
+    fireEvent.change(screen.getByLabelText('Minimum stock'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Expiry date'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateItemDetails).toHaveBeenCalledWith('bin1', 'p', expect.objectContaining({ minStock: null, expiryDate: null })));
   });
 });
 

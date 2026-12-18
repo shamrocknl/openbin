@@ -1,7 +1,7 @@
 import type { SortDirection } from '@/components/ui/sort-header';
 import type { BinItem } from '@/types';
 
-export type SortColumn = '' | 'name' | 'qty';
+export type SortColumn = '' | 'name' | 'qty' | 'expiry';
 
 function compareByName(a: BinItem, b: BinItem): number {
   return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
@@ -22,6 +22,16 @@ export function sortBinItems(items: BinItem[], column: SortColumn, direction: So
       const qb = b.quantity as number;
       const diff = direction === 'desc' ? qb - qa : qa - qb;
       return diff !== 0 ? diff : compareByName(a, b);
+    });
+  }
+  if (column === 'expiry') {
+    // Soonest first; items without a date go last either way.
+    return [...items].sort((a, b) => {
+      if (!a.expiry_date && !b.expiry_date) return compareByName(a, b);
+      if (!a.expiry_date) return 1;
+      if (!b.expiry_date) return -1;
+      const diff = a.expiry_date.localeCompare(b.expiry_date);
+      return (direction === 'asc' ? diff : -diff) || compareByName(a, b);
     });
   }
   return items;

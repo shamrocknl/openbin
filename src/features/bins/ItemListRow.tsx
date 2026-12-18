@@ -1,11 +1,12 @@
 import { Minus, Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
+import { expiryClass, expiryState, formatExpiry } from '@/features/stock/expiry';
 import { parseBareQuantity } from '@/lib/itemQuantities';
 import { cn } from '@/lib/utils';
 import type { ItemKind } from '@/types';
 import { ItemListActionMenu } from './ItemListActionMenu';
-import { ACTIONS_COL_WIDTH, QTY_COL_WIDTH, ROW_BASE } from './itemListLayout';
+import { ACTIONS_COL_WIDTH, EXPIRY_COL_WIDTH, QTY_COL_WIDTH, ROW_BASE } from './itemListLayout';
 
 type MenuProps = Parameters<typeof ItemListActionMenu>[0];
 
@@ -18,6 +19,10 @@ interface ItemListRowProps {
   /** Small second line: category and size. */
   subline?: string | null;
   outOfStock?: boolean;
+  /** YYYY-MM-DD of a perishable item. */
+  expiryDate?: string | null;
+  /** Reserve the Expiry column (desktop) so rows line up. */
+  showExpiryCol?: boolean;
   saved?: boolean;
   /** Inline − / + on the row. Omit to hide the stepper (e.g. while a bin is being created). */
   onStep?: (delta: number) => void;
@@ -29,7 +34,7 @@ interface ItemListRowProps {
   selection?: { checked: boolean; onToggle: () => void };
 }
 
-export function ItemListRow({ text, quantity, kind = 'durable', unit, subline, outOfStock, saved, onStep, onSave, menu, onOpenDetails, selection }: ItemListRowProps) {
+export function ItemListRow({ text, quantity, kind = 'durable', unit, subline, outOfStock, expiryDate, showExpiryCol, saved, onStep, onSave, menu, onOpenDetails, selection }: ItemListRowProps) {
   const [editValue, setEditValue] = useState(text);
   const [qtyDraft, setQtyDraft] = useState(quantity != null ? String(quantity) : '');
   // "committed" tracks the last reconciled value — used as the Escape-revert target,
@@ -119,6 +124,11 @@ export function ItemListRow({ text, quantity, kind = 'durable', unit, subline, o
           aria-label="Item name"
         />
         )}
+        {expiryDate && !outOfStock && (
+          <span className={cn('sm:hidden block -mt-1 text-[12px]', expiryClass(expiryState(expiryDate)))}>
+            Expires {formatExpiry(expiryDate)}
+          </span>
+        )}
         {(subline || outOfStock) && (
           <span className="block -mt-1 text-[12px] text-[var(--text-tertiary)] truncate">
             {outOfStock ? `Out of stock${subline ? ` · ${subline}` : ''}` : subline}
@@ -126,6 +136,14 @@ export function ItemListRow({ text, quantity, kind = 'durable', unit, subline, o
         )}
       </div>
 
+      {showExpiryCol && (
+        <span
+          data-testid="expiry-cell"
+          className={cn(EXPIRY_COL_WIDTH, 'hidden sm:block text-[13px] text-right tabular-nums', !outOfStock && expiryClass(expiryState(expiryDate)))}
+        >
+          {expiryDate && !outOfStock ? formatExpiry(expiryDate) : ''}
+        </span>
+      )}
       {onStep && (
         <button
           type="button"

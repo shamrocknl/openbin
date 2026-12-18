@@ -6,15 +6,13 @@ export interface KindFields {
   minQuantity: number;
   /** Consumable and perishable items are used up and restocked. */
   tracksStock: boolean;
-  /** Phase 2: minimum stock level (consumable and perishable). Not in the data model yet. */
+  /** Minimum stock level (consumable and perishable). */
   minimumStock: boolean;
-  /** Phase 2: expiry date (perishable). Not in the data model yet. */
+  /** Expiry date (perishable). */
   expiry: boolean;
   hint: string;
 }
 
-// TODO(phase 2): render minimumStock and expiry in ItemDetailPanel once bin_items has
-// the columns (see "Minimum stock" and "Expiry date" in docs/spec-stock-bins.md).
 export function fieldsForKind(kind: ItemKind): KindFields {
   switch (kind) {
     case 'consumable':

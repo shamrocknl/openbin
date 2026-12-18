@@ -100,6 +100,11 @@ export interface BinItem {
   owner_user_id?: string | null;
   notes?: string;
   photo_id?: string | null;
+  product_id?: string | null;
+  /** YYYY-MM-DD, perishable items only. */
+  expiry_date?: string | null;
+  /** Minimum stock of this item's product at the bin's location. */
+  min_stock?: number | null;
 }
 
 /** Shared (all locations) maintained lists */
@@ -504,6 +509,16 @@ export interface ShoppingListEntry {
   origin_bin_icon: string | null;
   origin_bin_color: string | null;
   origin_bin_trashed: boolean;
+  location_name?: string;
+  product_id?: string | null;
+  amount_needed?: number;
+  source?: 'manual' | 'used_up' | 'automatic';
+  target_bin_id?: string | null;
+  target_bin_name?: string | null;
+  category_id?: string | null;
+  category_name?: string | null;
+  unit_name?: string | null;
+  unit_abbreviation?: string | null;
   created_by: string;
   created_by_name: string;
   created_at: string;

@@ -20,8 +20,8 @@ export async function consumeItem(binId: string, itemId: string, amount = 1, qui
 }
 
 /** Bought more (consumable, perishable). */
-export async function restockItem(binId: string, itemId: string, amount = 1, quiet = false): Promise<ItemStockResult> {
-  const r = await apiFetch<ItemStockResult>(`/api/bins/${binId}/items/${itemId}/restock`, { method: 'POST', body: { amount } });
+export async function restockItem(binId: string, itemId: string, amount = 1, quiet = false, expiryDate?: string | null): Promise<ItemStockResult> {
+  const r = await apiFetch<ItemStockResult>(`/api/bins/${binId}/items/${itemId}/restock`, { method: 'POST', body: { amount, ...(expiryDate ? { expiryDate } : {}) } });
   refresh(quiet);
   return r;
 }
@@ -61,6 +61,8 @@ export interface ItemDetailsInput {
   ownerUserId?: string | null;
   notes?: string;
   photoId?: string | null;
+  expiryDate?: string | null;
+  minStock?: number | null;
 }
 
 /** Edit an item's details (name, quantity, kind, category, unit, size). */
@@ -84,6 +86,11 @@ export async function updateItemsKindCategory(
   notify(Events.BINS);
   const failed = items.filter((_, idx) => results[idx].status === 'rejected').map((i) => i.name);
   return { updated: items.length - failed.length, failed };
+}
+
+/** Total stock and minimum of a product at a location (item panel). */
+export async function fetchProductStock(productId: string, locationId: string): Promise<{ total: number; min_stock: number | null }> {
+  return apiFetch(`/api/products/${productId}/stock?location_id=${encodeURIComponent(locationId)}`);
 }
 
 export async function fetchItemEvents(binId: string, limit = 50, offset = 0): Promise<{ results: ItemEvent[]; count: number }> {

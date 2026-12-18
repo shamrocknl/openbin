@@ -1,3 +1,4 @@
+import { expiryClass, expiryState, formatExpiry } from '@/features/stock/expiry';
 import { cn } from '@/lib/utils';
 import type { BinItem } from '@/types';
 import { QTY_COL_WIDTH, ROW_BASE } from './itemListLayout';
@@ -14,6 +15,11 @@ export function ItemListReadOnlyRow({ item, unit, subline }: ItemListReadOnlyRow
     <div className={cn(ROW_BASE, outOfStock && 'opacity-55')}>
       <span className="flex-1 min-w-0 text-[15px] text-[var(--text-primary)] leading-relaxed">
         <span className={cn('block', outOfStock && 'line-through decoration-[var(--text-tertiary)]')}>{item.name}</span>
+        {item.expiry_date && !outOfStock && (
+          <span className={cn('block text-[12px]', expiryClass(expiryState(item.expiry_date)))}>
+            Expires {formatExpiry(item.expiry_date)}
+          </span>
+        )}
         {(subline || outOfStock) && (
           <span className="block text-[12px] text-[var(--text-tertiary)]">
             {outOfStock ? `Out of stock${subline ? ` · ${subline}` : ''}` : subline}

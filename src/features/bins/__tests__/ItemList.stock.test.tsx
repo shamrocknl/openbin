@@ -161,4 +161,25 @@ describe('ItemList stock behaviour', () => {
       { kind: 'consumable' },
     ));
   });
+
+  it('shows expiry dates, colours them and counts them in the summary', () => {
+    const soon: BinItem = { id: 'a', name: 'Milk', quantity: 1, kind: 'perishable', expiry_date: '2026-12-20' };
+    const gone: BinItem = { id: 'b', name: 'Yoghurt', quantity: 1, kind: 'perishable', expiry_date: '2026-12-01' };
+    const fine: BinItem = { id: 'c', name: 'Tin', quantity: 1, kind: 'perishable', expiry_date: '2028-01-01' };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 18, 12));
+    try {
+      render(<ItemList items={[soon, gone, fine]} binId="bin1" />);
+      expect(screen.getByText(/1 expires this week/)).toBeInTheDocument();
+      expect(screen.getByText(/1 expired/)).toBeInTheDocument();
+      const cells = screen.getAllByTestId('expiry-cell');
+      expect(cells).toHaveLength(3);
+      expect(cells[0].className).toContain('amber');
+      expect(cells[1].className).toContain('destructive');
+      expect(cells[2].className).not.toContain('amber');
+      expect(screen.getAllByText('Expiry').length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
