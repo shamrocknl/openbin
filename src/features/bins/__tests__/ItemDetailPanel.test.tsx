@@ -1,0 +1,90 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fieldsForKind } from '@/features/stock/itemKindFields';
+import type { BinItem } from '@/types';
+import { ItemDetailPanel } from '../ItemDetailPanel';
+
+vi.mock('@/lib/api', () => ({ apiFetch: vi.fn() }));
+vi.mock('@/lib/auth', () => ({ useAuth: vi.fn(() => ({ activeLocationId: 'loc-1', token: 't' })) }));
+vi.mock('@/components/ui/toast', () => ({ useToast: () => ({ showToast: vi.fn(), updateToast: vi.fn() }) }));
+vi.mock('@/features/locations/useLocations', () => ({ useLocationMembers: () => ({ members: [{ id: 'm', user_id: 'u1', display_name: 'Mark', role: 'admin' }] }) }));
+vi.mock('@/features/photos/usePhotos', () => ({
+  usePhotos: () => ({ photos: [{ id: 'ph1' }] }),
+  addPhoto: vi.fn().mockResolvedValue('ph2'),
+  getPhotoThumbUrl: (id: string) => `/t/${id}`,
+}));
+vi.mock('@/features/stock/useStockLists', () => ({
+  useCategories: () => ({ categories: [{ id: 'c1', name: 'Food', color: '', icon: '', item_count: 1 }] }),
+  useUnits: () => ({ units: [{ id: 'u1', name: 'can', abbreviation: 'can', item_count: 1 }] }),
+  createCategory: vi.fn().mockResolvedValue({ id: 'c2', name: 'Tools' }),
+}));
+vi.mock('@/features/stock/itemActions', () => ({ updateItemDetails: vi.fn().mockResolvedValue(undefined) }));
+
+const { updateItemDetails } = await import('@/features/stock/itemActions');
+const { createCategory } = await import('@/features/stock/useStockLists');
+
+const drill: BinItem = { id: 'd', name: 'Drill', quantity: 1, kind: 'durable', notes: 'Cordless' };
+
+beforeEach(() => vi.clearAllMocks());
+
+function renderPanel(item = drill) {
+  const onOpenChange = vi.fn();
+  render(<ItemDetailPanel open onOpenChange={onOpenChange} binId="bin1" item={item} />);
+  return onOpenChange;
+}
+
+describe('ItemDetailPanel', () => {
+  it('shows the item fields', () => {
+    renderPanel();
+    expect(screen.getByLabelText('Name')).toHaveValue('Drill');
+    expect(screen.getByLabelText('Notes')).toHaveValue('Cordless');
+    expect(screen.getByRole('radio', { name: 'Durable' })).toBeChecked();
+  });
+
+  it('keeps a durable item at 1 or more, but lets a consumable reach 0', () => {
+    renderPanel();
+    expect(screen.getByLabelText('Decrease quantity')).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: 'Consumable' }));
+    expect(screen.getByLabelText('Decrease quantity')).not.toBeDisabled();
+    expect(screen.getByText('Gets used up. 0 means out of stock.')).toBeInTheDocument();
+  });
+
+  it('saves all fields', async () => {
+    const onOpenChange = renderPanel();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Big drill' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Perishable' }));
+    fireEvent.click(screen.getByLabelText('Increase quantity'));
+    fireEvent.change(screen.getByLabelText('Size'), { target: { value: 'XL' } });
+    fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'Red' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateItemDetails).toHaveBeenCalledWith('bin1', 'd', expect.objectContaining({
+      name: 'Big drill', kind: 'perishable', quantity: 2, size: 'XL', notes: 'Red', categoryId: null, photoId: null,
+    })));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it('creates a new category from the dropdown', async () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Category' }));
+    fireEvent.click(await screen.findByText('+ New category'));
+    fireEvent.change(screen.getByLabelText('New category name'), { target: { value: 'Tools' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(createCategory).toHaveBeenCalledWith('Tools'));
+  });
+
+  it('picks a photo from the bin', async () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'From this bin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use this photo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateItemDetails).toHaveBeenCalledWith('bin1', 'd', expect.objectContaining({ photoId: 'ph1' })));
+  });
+});
+
+describe('fieldsForKind', () => {
+  it('flags the Phase 2 fields per kind', () => {
+    expect(fieldsForKind('durable')).toMatchObject({ minQuantity: 1, tracksStock: false, minimumStock: false, expiry: false });
+    expect(fieldsForKind('consumable')).toMatchObject({ minQuantity: 0, minimumStock: true, expiry: false });
+    expect(fieldsForKind('perishable')).toMatchObject({ minimumStock: true, expiry: true });
+  });
+});

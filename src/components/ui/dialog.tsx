@@ -54,6 +54,7 @@ function DialogContent({
   fullScreenMobile,
   centered,
   flush,
+  side,
 }: {
   children: React.ReactNode;
   className?: string;
@@ -62,6 +63,8 @@ function DialogContent({
   centered?: boolean;
   /** Skip the default padded scroll wrapper so the caller can own the flex layout (e.g. chat shell). */
   flush?: boolean;
+  /** Slide-in panel on the right (full screen on a phone) instead of a centred dialog. */
+  side?: boolean;
 }) {
   const { open, onOpenChange } = React.useContext(DialogContext);
   const contentRef = React.useRef<HTMLDivElement>(null);
@@ -82,8 +85,10 @@ function DialogContent({
       <DialogPortalContext.Provider value={portalNode}>
         <div
           className={cn(
-            'fixed inset-0 z-[60] flex justify-center',
-            centered && !fullScreenMobile ? 'items-center' : 'items-end sm:items-center',
+            'fixed inset-0 z-[60] flex',
+            side
+              ? 'justify-end items-stretch'
+              : cn('justify-center', centered && !fullScreenMobile ? 'items-center' : 'items-end sm:items-center'),
           )}
         >
           {/* biome-ignore lint/a11y/noStaticElementInteractions: backdrop overlay dismisses dialog on click */}
@@ -100,7 +105,9 @@ function DialogContent({
             aria-labelledby={titleId}
             className={cn(
               'relative z-[60] w-full sm:max-w-md flat-heavy',
-              fullScreenMobile
+              side
+                ? 'h-[100dvh] rounded-none sm:rounded-l-[var(--radius-xl)] sm:max-w-md'
+                : fullScreenMobile
                 ? 'rounded-none sm:rounded-[var(--radius-xl)] h-[100dvh] sm:h-auto sm:max-h-[85vh]'
                 : centered
                   ? 'rounded-[var(--radius-xl)] mx-4 max-h-[85vh]'
@@ -111,7 +118,9 @@ function DialogContent({
             )}
             style={{
               opacity: isEntered ? 1 : 0,
-              transform: `translateY(${isEntered ? '0px' : isExiting ? '4px' : '8px'}) scale(${isEntered ? 1 : isExiting ? 0.98 : 0.97})`,
+              transform: side
+                ? `translateX(${isEntered ? '0px' : '24px'})`
+                : `translateY(${isEntered ? '0px' : isExiting ? '4px' : '8px'}) scale(${isEntered ? 1 : isExiting ? 0.98 : 0.97})`,
             }}
           >
             <button
@@ -124,7 +133,7 @@ function DialogContent({
             </button>
             {flush ? (
               children
-            ) : fullScreenMobile ? (
+            ) : fullScreenMobile || side ? (
               <div className="flex-1 overflow-y-auto min-h-0 px-5 sm:px-8 pt-5 pb-[calc(24px+var(--safe-bottom))] sm:pb-6">
                 {children}
               </div>

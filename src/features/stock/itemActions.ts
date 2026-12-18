@@ -58,12 +58,32 @@ export interface ItemDetailsInput {
   categoryId?: string | null;
   unitId?: string | null;
   size?: string | null;
+  ownerUserId?: string | null;
+  notes?: string;
+  photoId?: string | null;
 }
 
 /** Edit an item's details (name, quantity, kind, category, unit, size). */
 export async function updateItemDetails(binId: string, itemId: string, body: ItemDetailsInput): Promise<void> {
   await apiFetch(`/api/bins/${binId}/items/${itemId}`, { method: 'PUT', body });
   notify(Events.BINS);
+}
+
+/**
+ * Set kind and/or category on several items at once (Contents multi-select).
+ * Items that cannot change (e.g. a checked-out durable item changing kind) are reported, not fatal.
+ */
+export async function updateItemsKindCategory(
+  binId: string,
+  items: Array<{ id: string; name: string }>,
+  patch: { kind?: ItemKind; categoryId?: string | null },
+): Promise<{ updated: number; failed: string[] }> {
+  const results = await Promise.allSettled(
+    items.map((i) => apiFetch(`/api/bins/${binId}/items/${i.id}`, { method: 'PUT', body: { name: i.name, ...patch } })),
+  );
+  notify(Events.BINS);
+  const failed = items.filter((_, idx) => results[idx].status === 'rejected').map((i) => i.name);
+  return { updated: items.length - failed.length, failed };
 }
 
 export async function fetchItemEvents(binId: string, limit = 50, offset = 0): Promise<{ results: ItemEvent[]; count: number }> {
