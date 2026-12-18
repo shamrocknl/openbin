@@ -17,6 +17,10 @@ import { itemStockFields } from './0016_item_stock_fields.js';
 import { binTypeId } from './0017_bin_type_id.js';
 import { itemEvents } from './0018_item_events.js';
 import { itemNotesPhoto } from './0019_item_notes_photo.js';
+import { products } from './0020_products.js';
+import { locationMinimums } from './0021_location_minimums.js';
+import { itemExpiry } from './0022_item_expiry.js';
+import { shoppingListStock } from './0023_shopping_list_stock.js';
 import type { Migration } from './types.js';
 
 /**
@@ -43,4 +47,8 @@ export const migrations: Migration[] = [
   binTypeId,
   itemEvents,
   itemNotesPhoto,
+  products,
+  locationMinimums,
+  itemExpiry,
+  shoppingListStock,
 ];

@@ -139,6 +139,8 @@ CREATE TABLE IF NOT EXISTS bin_items (
   owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
   notes TEXT NOT NULL DEFAULT '',
   photo_id TEXT,
+  product_id TEXT,
+  expiry_date TEXT,
   position   INTEGER NOT NULL DEFAULT 0,
   deleted_at TEXT,
   created_at TEXT NOT NULL DEFAULT (NOW()),
@@ -182,6 +184,10 @@ CREATE TABLE IF NOT EXISTS shopping_list_items (
   location_id     TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
   name            TEXT NOT NULL,
   origin_bin_id   TEXT REFERENCES bins(id) ON DELETE SET NULL DEFERRABLE INITIALLY IMMEDIATE,
+  product_id      TEXT,
+  amount_needed   INTEGER NOT NULL DEFAULT 1,
+  target_bin_id   TEXT,
+  source          TEXT NOT NULL DEFAULT 'manual',
   created_by      TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at      TEXT NOT NULL DEFAULT (NOW())
 );
@@ -189,6 +195,26 @@ CREATE INDEX IF NOT EXISTS idx_shopping_list_items_location
   ON shopping_list_items(location_id);
 CREATE INDEX IF NOT EXISTS idx_shopping_list_items_bin
   ON shopping_list_items(origin_bin_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shopping_auto_unique
+  ON shopping_list_items(location_id, product_id) WHERE source = 'automatic';
+
+CREATE TABLE IF NOT EXISTS products (
+  id              TEXT PRIMARY KEY,
+  name            TEXT NOT NULL,
+  name_key        TEXT NOT NULL UNIQUE,
+  category_id     TEXT REFERENCES categories(id) ON DELETE SET NULL,
+  default_unit_id TEXT REFERENCES units(id) ON DELETE SET NULL,
+  created_at      TEXT NOT NULL DEFAULT (NOW())
+);
+CREATE INDEX IF NOT EXISTS idx_bin_items_product ON bin_items(product_id);
+
+CREATE TABLE IF NOT EXISTS location_minimums (
+  product_id  TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  location_id TEXT NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
+  min_stock   INTEGER NOT NULL CHECK (min_stock >= 0),
+  PRIMARY KEY (product_id, location_id)
+);
+CREATE INDEX IF NOT EXISTS idx_location_minimums_location ON location_minimums(location_id);
 
 CREATE TABLE IF NOT EXISTS photos (
   id            TEXT PRIMARY KEY,
