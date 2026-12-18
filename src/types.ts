@@ -185,6 +185,8 @@ export interface Bin {
   visibility: BinVisibility;
   /** 'inactive' = folded / out of use. Older servers omit it (treat as active). */
   status?: BinStatus;
+  /** Earliest expiry date (YYYY-MM-DD) among in-stock perishable items. */
+  earliest_expiry?: string | null;
   type_id?: string | null;
   type_name?: string | null;
   type_icon?: string | null;
