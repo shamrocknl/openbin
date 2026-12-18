@@ -134,3 +134,26 @@ describe('streamAiToWriter — rejected sampling parameters', () => {
     expect(writeEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', code: 'PROVIDER_ERROR' }));
   });
 });
+
+describe('streamAiToWriter — error only reported through onError', () => {
+  it('retries without temperature when the SDK hides the provider 400 behind "No output generated"', async () => {
+    streamTextMock.mockReset();
+    streamTextMock.mockImplementationOnce((args: { onError: (e: { error: unknown }) => void }) => {
+      args.onError({ error: Object.assign(new Error('`temperature` and `top_p` cannot both be specified'), { statusCode: 400 }) });
+      return {
+        textStream: (async function* () { /* nothing */ })(),
+        text: Promise.reject(new Error('No output generated. Check the stream for errors.')),
+        output: Promise.resolve(undefined),
+      };
+    });
+    streamTextMock.mockReturnValueOnce(makeStreamResult());
+    const writeEvent = vi.fn();
+    const result = await streamAiToWriter(writeEvent, { modelId: 'claude-sonnet-5-5' } as never, {
+      system: 's', userContent: 'u', maxTokens: 100, temperature: 0.5, topP: 0.9,
+    } as never);
+    expect(result).toBe('{"ok":true}');
+    expect(streamTextMock).toHaveBeenCalledTimes(2);
+    expect(streamTextMock.mock.calls[1][0].temperature).toBeUndefined();
+    expect(streamTextMock.mock.calls[1][0].topP).toBeUndefined();
+  });
+});

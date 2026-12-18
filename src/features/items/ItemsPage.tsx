@@ -1,4 +1,4 @@
-import { ArrowRightLeft, ClipboardList, Hash, PackageOpen, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, ClipboardList, Hash, PackageOpen, Shapes, Sparkles, Tag, Trash2 } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,9 @@ import { SearchInput } from '@/components/ui/search-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SkeletonList } from '@/components/ui/skeleton-list';
 import { useToast } from '@/components/ui/toast';
+import { ItemBulkDialog } from '@/features/bins/ItemBulkDialog';
+import { ItemDetailPanel } from '@/features/bins/ItemDetailPanel';
+import { updateItemsKindCategory } from '@/features/stock/itemActions';
 import { type BulkAction, BulkActionBar } from '@/lib/bulk/BulkActionBar';
 import { useBulkSelection } from '@/lib/bulk/useBulkSelection';
 import { useTerminology } from '@/lib/terminology';
@@ -16,7 +19,8 @@ import { useDebounce } from '@/lib/useDebounce';
 import { useMountOnOpen } from '@/lib/useMountOnOpen';
 import { usePermissions } from '@/lib/usePermissions';
 import { useTableSearchParams } from '@/lib/useTableSearchParams';
-import { cn } from '@/lib/utils';
+import { cn, pluralize } from '@/lib/utils';
+import type { ItemKind } from '@/types';
 import { type ItemSortColumn, ItemTableView } from './ItemTableView';
 import { useItemBulkActions } from './useItemBulkActions';
 import { usePaginatedItemList } from './useItems';
@@ -52,6 +56,29 @@ export function ItemsPage() {
   });
   const { bulkDelete, bulkCheckout, bulkMove, bulkQuantity, isBusy } = useItemBulkActions(clearSelection, showToast);
 
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [kindCategoryMode, setKindCategoryMode] = useState<'kind' | 'category' | null>(null);
+  const detailEntry = items.find((i) => i.id === detailId) ?? null;
+
+  async function applyKindCategory(patch: { kind?: ItemKind; categoryId?: string | null }) {
+    const chosen = items.filter((i) => selectedIds.has(i.id));
+    const byBin = new Map<string, typeof chosen>();
+    for (const i of chosen) byBin.set(i.bin_id, [...(byBin.get(i.bin_id) ?? []), i]);
+    let updated = 0;
+    const failed: string[] = [];
+    for (const [binId, list] of byBin) {
+      const r = await updateItemsKindCategory(binId, list.map((i) => ({ id: i.id, name: i.name })), patch);
+      updated += r.updated;
+      failed.push(...r.failed);
+    }
+    showToast(
+      failed.length > 0
+        ? { message: `Updated ${updated}. Could not change: ${failed.join(', ')}.`, variant: 'error' }
+        : { message: `Updated ${pluralize(updated, 'item')}` },
+    );
+    clearSelection();
+  }
+
   const [openDialog, setOpenDialog] = useState<'delete' | 'checkout' | 'move' | 'quantity' | null>(null);
   const deleteMounted = useMountOnOpen(openDialog === 'delete');
   const checkoutMounted = useMountOnOpen(openDialog === 'checkout');
@@ -64,6 +91,8 @@ export function ItemsPage() {
     { id: 'delete', icon: Trash2, label: 'Delete', onClick: () => setOpenDialog('delete'), group: 'primary', danger: true },
     { id: 'checkout', icon: Sparkles, label: 'Checkout', onClick: () => setOpenDialog('checkout'), group: 'primary' },
     { id: 'move', icon: ArrowRightLeft, label: 'Move', onClick: () => setOpenDialog('move'), group: 'more' },
+    { id: 'kind', icon: Shapes, label: 'Set kind', onClick: () => setKindCategoryMode('kind'), group: 'more' },
+    { id: 'category', icon: Tag, label: 'Set category', onClick: () => setKindCategoryMode('category'), group: 'more' },
     { id: 'quantity', icon: Hash, label: 'Set quantity', onClick: () => setOpenDialog('quantity'), group: 'more' },
   ];
 
@@ -134,6 +163,7 @@ export function ItemsPage() {
               selectable={selectable}
               selectedIds={selectedIds}
               onSelect={toggleSelect}
+              onOpenItem={canWrite ? (entry) => setDetailId(entry.id) : undefined}
             />
           </div>
         )}
@@ -147,6 +177,24 @@ export function ItemsPage() {
           actions={actions}
           selectionLabel={`${selectedIds.size} item${selectedIds.size === 1 ? '' : 's'} selected`}
         />
+      )}
+
+      {canWrite && (
+        <>
+          <ItemBulkDialog
+            open={kindCategoryMode != null}
+            onOpenChange={(v) => { if (!v) setKindCategoryMode(null); }}
+            mode={kindCategoryMode ?? 'kind'}
+            count={selectedIds.size}
+            onConfirm={applyKindCategory}
+          />
+          <ItemDetailPanel
+            open={detailEntry != null}
+            onOpenChange={(v) => { if (!v) setDetailId(null); }}
+            binId={detailEntry?.bin_id ?? ''}
+            item={detailEntry}
+          />
+        </>
       )}
 
       {deleteMounted && (

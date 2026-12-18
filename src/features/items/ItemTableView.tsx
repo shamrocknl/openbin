@@ -26,6 +26,8 @@ interface ItemTableViewProps {
   selectable?: boolean;
   selectedIds?: Set<string>;
   onSelect?: (id: string, index: number, shiftKey: boolean) => void;
+  /** When set, activating a row opens the item (detail panel) instead of the bin. */
+  onOpenItem?: (entry: ItemEntry) => void;
 }
 
 export function ItemTableView({
@@ -40,6 +42,7 @@ export function ItemTableView({
   selectable,
   selectedIds,
   onSelect,
+  onOpenItem,
 }: ItemTableViewProps) {
   const t = useTerminology();
 
@@ -64,6 +67,7 @@ export function ItemTableView({
             selectable={selectable}
             selected={selectedIds?.has(entry.id) ?? false}
             onSelect={onSelect}
+            onOpenItem={onOpenItem}
           />
         ))}
       </Table>
@@ -79,6 +83,7 @@ function ItemRow({
   selectable,
   selected,
   onSelect,
+  onOpenItem,
 }: {
   entry: ItemEntry;
   index: number;
@@ -86,14 +91,16 @@ function ItemRow({
   selectable?: boolean;
   selected?: boolean;
   onSelect?: (id: string, index: number, shiftKey: boolean) => void;
+  onOpenItem?: (entry: ItemEntry) => void;
 }) {
   const navigate = useNavigate();
+  const openBin = () => navigate(`/bin/${entry.bin_id}`, { state: { backLabel: 'Items', backPath: '/items' } });
   const { handleClick, handleKeyDown, longPress } = useEntitySelectionInteraction({
     id: entry.id,
     index,
     selectable,
     onSelect,
-    onActivate: () => navigate(`/bin/${entry.bin_id}`, { state: { backLabel: 'Items', backPath: '/items' } }),
+    onActivate: () => (onOpenItem ? onOpenItem(entry) : openBin()),
   });
   const BinIcon = resolveIcon(entry.bin_icon);
   const colorPreset = resolveColor(entry.bin_color);
@@ -132,9 +139,24 @@ function ItemRow({
       </span>
       <div className="flex-1 min-w-0 row">
         <BinIconBadge icon={BinIcon} colorPreset={colorPreset} />
-        <span className="truncate text-[13px] text-[var(--text-tertiary)]">
-          <Highlight text={entry.bin_name} query={searchQuery} />
-        </span>
+        {onOpenItem ? (
+          <button
+            type="button"
+            className="truncate text-[13px] text-[var(--text-tertiary)] hover:underline text-left"
+            aria-label={`Open ${entry.bin_name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              openBin();
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <Highlight text={entry.bin_name} query={searchQuery} />
+          </button>
+        ) : (
+          <span className="truncate text-[13px] text-[var(--text-tertiary)]">
+            <Highlight text={entry.bin_name} query={searchQuery} />
+          </span>
+        )}
       </div>
     </TableRow>
   );
