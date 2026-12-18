@@ -80,6 +80,32 @@ CREATE TABLE IF NOT EXISTS areas (
 CREATE INDEX IF NOT EXISTS idx_areas_location_id ON areas(location_id);
 CREATE INDEX IF NOT EXISTS idx_areas_parent_id ON areas(parent_id);
 
+CREATE TABLE IF NOT EXISTS categories (
+  id         TEXT PRIMARY KEY,
+  name       TEXT NOT NULL UNIQUE,
+  color      TEXT NOT NULL DEFAULT '',
+  icon       TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (NOW()),
+  updated_at TEXT NOT NULL DEFAULT (NOW())
+);
+
+CREATE TABLE IF NOT EXISTS units (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL UNIQUE,
+  abbreviation TEXT NOT NULL DEFAULT '',
+  created_at   TEXT NOT NULL DEFAULT (NOW())
+);
+
+CREATE TABLE IF NOT EXISTS bin_types (
+  id                TEXT PRIMARY KEY,
+  name              TEXT NOT NULL UNIQUE,
+  icon              TEXT NOT NULL DEFAULT '',
+  color             TEXT NOT NULL DEFAULT '',
+  default_item_kind TEXT NOT NULL DEFAULT 'durable' CHECK (default_item_kind IN ('durable', 'consumable', 'perishable')),
+  created_at        TEXT NOT NULL DEFAULT (NOW()),
+  updated_at        TEXT NOT NULL DEFAULT (NOW())
+);
+
 CREATE TABLE IF NOT EXISTS bins (
   id            TEXT PRIMARY KEY,
   short_code    TEXT NOT NULL,
@@ -93,6 +119,7 @@ CREATE TABLE IF NOT EXISTS bins (
   card_style    TEXT NOT NULL DEFAULT '',
   visibility    TEXT NOT NULL DEFAULT 'location' CHECK (visibility IN ('location', 'private')),
   status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  type_id       TEXT REFERENCES bin_types(id) ON DELETE SET NULL,
   created_by    TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at    TEXT NOT NULL DEFAULT (NOW()),
   updated_at    TEXT NOT NULL DEFAULT (NOW()),
@@ -103,7 +130,13 @@ CREATE TABLE IF NOT EXISTS bin_items (
   id         TEXT PRIMARY KEY,
   bin_id     TEXT NOT NULL REFERENCES bins(id) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
   name       TEXT NOT NULL,
-  quantity   INTEGER DEFAULT NULL,
+  quantity   INTEGER NOT NULL DEFAULT 1,
+  kind       TEXT NOT NULL DEFAULT 'durable' CHECK (kind IN ('durable', 'consumable', 'perishable')),
+  category_id TEXT REFERENCES categories(id) ON DELETE SET NULL,
+  unit_id    TEXT REFERENCES units(id) ON DELETE SET NULL,
+  status     TEXT NOT NULL DEFAULT 'in_stock' CHECK (status IN ('in_stock', 'out_of_stock')),
+  size       TEXT,
+  owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
   position   INTEGER NOT NULL DEFAULT 0,
   deleted_at TEXT,
   created_at TEXT NOT NULL DEFAULT (NOW()),
@@ -111,6 +144,20 @@ CREATE TABLE IF NOT EXISTS bin_items (
 );
 CREATE INDEX IF NOT EXISTS idx_bin_items_bin_id ON bin_items(bin_id, position);
 CREATE INDEX IF NOT EXISTS idx_bin_items_deleted_at ON bin_items(deleted_at);
+
+CREATE TABLE IF NOT EXISTS bin_item_events (
+  id             TEXT PRIMARY KEY,
+  bin_id         TEXT NOT NULL REFERENCES bins(id) ON DELETE CASCADE,
+  item_id        TEXT,
+  item_name      TEXT NOT NULL,
+  action         TEXT NOT NULL,
+  quantity_delta INTEGER,
+  quantity_after INTEGER,
+  detail         TEXT,
+  user_id        TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at     TEXT NOT NULL DEFAULT (NOW())
+);
+CREATE INDEX IF NOT EXISTS idx_bin_item_events_bin ON bin_item_events(bin_id, created_at);
 
 CREATE TABLE IF NOT EXISTS item_checkouts (
   id              TEXT PRIMARY KEY,

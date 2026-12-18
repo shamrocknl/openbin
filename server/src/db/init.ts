@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcrypt';
 import { config } from '../lib/config.js';
 import { createLogger } from '../lib/logger.js';
+import { seedDefaultLists } from '../lib/seedDefaultLists.js';
 import { setDialect } from './dialect.js';
 import { migrations } from './migrations/index.js';
 import { runPostgresMigrations, runSqliteMigrations } from './migrations/runner.js';
@@ -210,6 +211,7 @@ async function runSqliteInit(): Promise<DatabaseEngine> {
   runSqliteMigrations(db, migrations);
 
   const sqliteEngine = createSqliteEngine();
+  await seedDefaultLists(sqliteEngine);
   await seedAdminUser(sqliteEngine);
   await seedSystemUser(sqliteEngine);
   return sqliteEngine;
@@ -263,6 +265,7 @@ async function runPostgresInit(): Promise<DatabaseEngine> {
   await runPostgresMigrations(pool, migrations);
 
   const pgEngine = createPostgresEngine();
+  await seedDefaultLists(pgEngine);
   await seedAdminUser(pgEngine);
   await seedSystemUser(pgEngine);
   return pgEngine;

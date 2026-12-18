@@ -90,6 +90,8 @@ vi.mock('../../lib/logger.js', () => ({
   }),
 }));
 
+vi.mock('../../lib/seedDefaultLists.js', () => ({ seedDefaultLists: vi.fn() }));
+
 vi.mock('../migrations/index.js', () => ({
   migrations: [],
 }));
