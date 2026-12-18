@@ -198,7 +198,7 @@ describe('computeLabelLayout', () => {
   });
 });
 
-describe('computeLabelLayout header and code scale', () => {
+describe('computeLabelLayout header', () => {
   const base = {
     format: avery5160,
     hasQrData: true,
@@ -216,23 +216,17 @@ describe('computeLabelLayout header and code scale', () => {
     const r = computeLabelLayout(base);
     expect(r.headerHeightPt).toBe(0);
     expect(r.headerText).toBe('');
-    expect(r.qrBlockWidthPt).toBe(r.qrSizePt);
   });
 
-  it('reserves height for a header and shrinks the QR', () => {
+  it('reserves height for a header and shrinks the QR to fit', () => {
     const without = computeLabelLayout(base);
     const withHeader = computeLabelLayout({ ...base, headerText: '  OpenBin ID ' });
     expect(withHeader.headerText).toBe('OpenBin ID');
     expect(withHeader.headerHeightPt).toBeGreaterThan(0);
-    expect(withHeader.qrSizePt).toBeLessThanOrEqual(without.qrSizePt);
-  });
-
-  it('scales the code under the QR with the font size', () => {
-    const normal = computeLabelLayout(base);
-    const large = computeLabelLayout({ ...base, codeScale: 1.5 });
-    const small = computeLabelLayout({ ...base, codeScale: 0.75 });
-    expect(large.qrCodeFontSizePt / large.qrSizePt).toBeGreaterThan(normal.qrCodeFontSizePt / normal.qrSizePt);
-    expect(small.qrCodeFontSizePt / small.qrSizePt).toBeLessThan(normal.qrCodeFontSizePt / normal.qrSizePt);
-    expect(large.qrBlockWidthPt).toBeGreaterThanOrEqual(large.qrSizePt);
+    expect(withHeader.qrSizePt).toBeLessThan(without.qrSizePt);
+    const cellH = parseFloat(avery5160.cellHeight) * 72;
+    const used = withHeader.headerHeightPt + withHeader.qrSizePt + withHeader.qrCodeFontSizePt
+      + withHeader.contentPadPt.top + withHeader.contentPadPt.bottom;
+    expect(used).toBeLessThanOrEqual(cellH + 0.01);
   });
 });

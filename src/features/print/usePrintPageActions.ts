@@ -251,7 +251,6 @@ export function usePrintPageActions() {
     showIcon: sheetOptions.showIcon,
     showBinCode: sheetOptions.showBinCode,
     textAlign: sheetOptions.textAlign,
-    fontScale: sheetOptions.fontScale,
     headerText: sheetOptions.headerText,
     qrStyle,
   };

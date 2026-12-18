@@ -20,15 +20,13 @@ interface LabelCellProps {
   showIcon?: boolean;
   showBinCode?: boolean;
   textAlign?: 'left' | 'center';
-  /** Font size multiplier; the code under the QR follows it. */
-  fontScale?: number;
   /** Free-text header printed at the top of the label. */
   headerText?: string;
   /** Inches of background-color bleed past each cell edge (for printer alignment tolerance). */
   bleed?: CellBleed;
 }
 
-export function LabelCell({ bin, qrDataUrl, format, labelDirection, showColorSwatch, iconSize, showQrCode = true, showBinName = true, showIcon = true, showBinCode = true, textAlign = 'center', fontScale = 1, headerText, bleed = ZERO_BLEED }: LabelCellProps) {
+export function LabelCell({ bin, qrDataUrl, format, labelDirection, showColorSwatch, iconSize, showQrCode = true, showBinName = true, showIcon = true, showBinCode = true, textAlign = 'center', headerText, bleed = ZERO_BLEED }: LabelCellProps) {
   const Icon = resolveIcon(bin.icon);
   const colorPreset = showColorSwatch && bin.color ? resolveColor(bin.color) : null;
   const resolvedIconSize = iconSize ?? '11pt';
@@ -45,7 +43,6 @@ export function LabelCell({ bin, qrDataUrl, format, labelDirection, showColorSwa
     showIcon,
     showBinCode,
     showColorSwatch: !!showColorSwatch,
-    codeScale: fontScale,
     headerText,
   });
 
