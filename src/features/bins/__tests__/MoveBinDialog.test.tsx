@@ -34,6 +34,18 @@ describe('MoveBinDialog', () => {
   });
 });
 
+describe('MoveBinDialog within one location', () => {
+  it('keeps the current location in the list, so a bin can go to another area of it', () => {
+    const onConfirm = vi.fn();
+    const home = { id: 'h', name: 'Home', bin_count: 3, area_count: 2 } as Location;
+    render(<MoveBinDialog open onOpenChange={() => {}} binName="Pasta" locations={[home, zeeland]} currentLocationId="h" onConfirm={onConfirm} />);
+    fireEvent.click(screen.getByText(/Home \(current, pick another area\)/));
+    expect(screen.getByText('areas-of-h')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    expect(onConfirm).toHaveBeenCalledWith({ mode: 'temporary', locationId: 'h', areaId: null, backBy: '' });
+  });
+});
+
 describe('AwayPill', () => {
   it('shows nothing for a bin at home and the home location when away', () => {
     expect(awayLabel({ home_location_id: null })).toBeNull();

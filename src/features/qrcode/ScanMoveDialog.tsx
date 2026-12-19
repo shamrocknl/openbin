@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { EMPTY_MOVE, type MoveChoice, MoveFields, moveChoiceValid } from '@/features/bins/MoveFields';
-import { moveBin } from '@/features/bins/useBins';
+import { lookupBinByCodeSafe, moveBin } from '@/features/bins/useBins';
 import { useLocationList } from '@/features/locations/useLocations';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -31,6 +32,8 @@ export function ScanMoveDialog({ open, onOpenChange }: ScanMoveDialogProps) {
   const { locations } = useLocationList();
   const [choice, setChoice] = useState<MoveChoice>(EMPTY_MOVE);
   const [started, setStarted] = useState(false);
+  const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
   const seen = useRef(new Set<string>());
   const busy = useRef(false);
@@ -38,11 +41,27 @@ export function ScanMoveDialog({ open, onOpenChange }: ScanMoveDialogProps) {
   function close(next: boolean) {
     if (!next) {
       setStarted(false);
+      setCode('');
+      setCodeError('');
       setRows([]);
       seen.current.clear();
     }
     onOpenChange(next);
   }
+
+  /** Move one bin and add a row for it, once per bin. */
+  const moveOne = useCallback(
+    async (bin: Bin) => {
+      try {
+        await moveBin(bin.id, choice);
+        haptic();
+        setRows((prev) => [{ id: bin.id, name: bin.name || bin.short_code, ok: true }, ...prev]);
+      } catch (err) {
+        setRows((prev) => [{ id: bin.id, name: bin.name || bin.short_code, ok: false, message: err instanceof ApiError ? err.message : 'Could not move' }, ...prev]);
+      }
+    },
+    [choice],
+  );
 
   const handleScan = useCallback(
     async (text: string) => {
@@ -53,24 +72,44 @@ export function ScanMoveDialog({ open, onOpenChange }: ScanMoveDialogProps) {
       seen.current.add(binId);
       busy.current = true;
       try {
-        const bin = await apiFetch<Bin>(`/api/bins/${binId}`);
-        try {
-          await moveBin(bin.id, choice);
-          haptic();
-          setRows((prev) => [{ id: bin.id, name: bin.name || bin.short_code, ok: true }, ...prev]);
-        } catch (err) {
-          setRows((prev) => [{ id: bin.id, name: bin.name || bin.short_code, ok: false, message: err instanceof ApiError ? err.message : 'Could not move' }, ...prev]);
-        }
+        await moveOne(await apiFetch<Bin>(`/api/bins/${binId}`));
       } catch {
         seen.current.delete(binId);
       } finally {
         busy.current = false;
       }
     },
-    [choice],
+    [moveOne],
   );
 
-  const targets = locations.filter((l) => l.id !== activeLocationId);
+  /** Typed code (or a pasted bin link): look the bin up and move it, then clear the field for the next one. */
+  async function handleManual() {
+    const text = code.trim();
+    if (!text || busy.current) return;
+    setCodeError('');
+    busy.current = true;
+    try {
+      const link = text.match(BIN_URL_REGEX);
+      const bin = link
+        ? await apiFetch<Bin>(`/api/bins/${link[1]}`)
+        : (await lookupBinByCodeSafe(text)).bin;
+      if (!bin) {
+        setCodeError(`No ${t.bin} found with that code`);
+        return;
+      }
+      if (seen.current.has(bin.id)) {
+        setCodeError(`${bin.name || bin.short_code} was already handled`);
+      } else {
+        seen.current.add(bin.id);
+        await moveOne(bin);
+      }
+      setCode('');
+    } catch {
+      setCodeError(`No ${t.bin} found with that code`);
+    } finally {
+      busy.current = false;
+    }
+  }
 
   return (
     <Dialog open={open} onOpenChange={close}>
@@ -84,6 +123,26 @@ export function ScanMoveDialog({ open, onOpenChange }: ScanMoveDialogProps) {
         {started ? (
           <>
             {open && <Html5QrcodePlugin paused={false} onScanSuccess={handleScan} />}
+            <form
+              className="flex flex-col gap-1.5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleManual();
+              }}
+            >
+              <div className="flex gap-2">
+                <Input
+                  aria-label={`${t.Bin} code`}
+                  placeholder={`Type a ${t.bin} code`}
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+                <Button type="submit" variant="outline" disabled={!code.trim()}>Move</Button>
+              </div>
+              {codeError && <p role="alert" className="text-[13px] text-[var(--destructive)]">{codeError}</p>}
+            </form>
             <ul className="flex flex-col gap-1 max-h-40 overflow-y-auto" aria-label="Scanned bins">
               {rows.map((r) => (
                 <li key={r.id} className={r.ok ? 'text-[14px]' : 'text-[14px] text-[var(--destructive)]'}>
@@ -93,7 +152,7 @@ export function ScanMoveDialog({ open, onOpenChange }: ScanMoveDialogProps) {
             </ul>
           </>
         ) : (
-          <MoveFields value={choice} onChange={setChoice} locations={targets} canReturnHome />
+          <MoveFields value={choice} onChange={setChoice} locations={locations} currentLocationId={activeLocationId} canReturnHome />
         )}
         <DialogFooter>
           {started ? (

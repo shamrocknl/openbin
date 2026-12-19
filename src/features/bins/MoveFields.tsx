@@ -29,10 +29,15 @@ interface MoveFieldsProps {
   /** Offer "Return home" (the bin is away, or at least one selected bin is). */
   canReturnHome?: boolean;
   homeName?: string | null;
+  /** Where the bin is now. It stays in the list so the bin can move to another area of the same location. */
+  currentLocationId?: string | null;
 }
 
-export function MoveFields({ value, onChange, locations, canReturnHome, homeName }: MoveFieldsProps) {
+export function MoveFields({ value, onChange, locations, canReturnHome, homeName, currentLocationId }: MoveFieldsProps) {
   const t = useTerminology();
+  const shown = currentLocationId
+    ? locations.map((l) => (l.id === currentLocationId ? { ...l, name: `${l.name} (current, pick another ${t.area})` } : l))
+    : locations;
   const options: OptionGroupOption<MoveMode>[] = [
     { key: 'temporary', label: 'For a while' },
     { key: 'permanent', label: 'For good' },
@@ -54,7 +59,7 @@ export function MoveFields({ value, onChange, locations, canReturnHome, homeName
               : `The new ${t.location} becomes its home.`}
           </p>
           <LocationSelectList
-            locations={locations}
+            locations={shown}
             value={value.locationId}
             onChange={(locationId) => onChange({ ...value, locationId, areaId: null })}
             emptyMessage={`No other ${t.locations} available`}

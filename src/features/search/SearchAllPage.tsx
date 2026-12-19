@@ -29,9 +29,11 @@ interface SearchResult {
   items: SearchItem[];
 }
 
-/** "in Living room (home: Garage)", or "in transit to Zeeland, now in Coats". */
-export function itemWhere(i: Pick<SearchItem, 'in_transit' | 'bring_to_location_name' | 'place' | 'location_name'>): string {
-  return i.in_transit ? `in transit to ${i.bring_to_location_name}, now ${i.place} at ${i.location_name}` : `${i.place} at ${i.location_name}`;
+/** "Coats · in Living room at Rouwhorst", or "in transit to Zeeland (from Coats, in Garage at Rouwhorst)". */
+export function itemWhere(i: Pick<SearchItem, 'in_transit' | 'bring_to_location_name' | 'place' | 'location_name' | 'bin_name'>): string {
+  return i.in_transit
+    ? `in transit to ${i.bring_to_location_name} (from ${i.bin_name}, ${i.place} at ${i.location_name})`
+    : `${i.bin_name} · ${i.place} at ${i.location_name}`;
 }
 
 export function SearchAllPage() {
@@ -78,9 +80,9 @@ export function SearchAllPage() {
                   <button type="button" onClick={() => open(i.bin_id, i.location_id)} className="w-full text-left px-3 py-2.5 hover:bg-[var(--bg-hover)]">
                     <p className="font-medium">
                       {i.name}{i.quantity != null && i.quantity > 1 ? <span className="ml-1.5 font-normal text-[var(--text-secondary)]">×{i.quantity}</span> : null}
-                      {i.in_transit && <span className="ml-2 inline-flex items-center gap-1 text-[12px] text-[var(--accent)]"><Truck className="h-3 w-3" />in transit</span>}
+                      {i.in_transit && <span className="ml-2 inline-flex items-center gap-1 text-[12px] text-[var(--accent)]"><Truck className="h-3 w-3" />in transit to {i.bring_to_location_name}</span>}
                     </p>
-                    <p className="text-[13px] text-[var(--text-tertiary)]">{i.bin_name} · {itemWhere(i)}</p>
+                    <p className="text-[13px] text-[var(--text-tertiary)]">{itemWhere(i)}</p>
                   </button>
                 </li>
               ))}

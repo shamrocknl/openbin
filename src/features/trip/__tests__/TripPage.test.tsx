@@ -56,8 +56,10 @@ describe('TripPage', () => {
     expect(moveItem).not.toHaveBeenCalled();
     fireEvent.change(await screen.findByLabelText('Destination bin'), { target: { value: 'dest' } });
     await waitFor(() => expect(screen.getByRole('option', { name: 'Pantry' })).toBeInTheDocument());
-    fireEvent.click(packed);
+    // With a destination bin the button says what happens: the item is put in that bin
+    expect(screen.getByText(/in transit to Home, from Kitchen · Zeeland/)).toBeInTheDocument();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Put in bin' }))[0]);
     await waitFor(() => expect(moveItem).toHaveBeenCalledWith('zb', 'i1', 'dest'));
-    expect(await screen.findByRole('button', { name: 'Packed' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'In bin' })).toBeDisabled();
   });
 });

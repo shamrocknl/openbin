@@ -16,7 +16,6 @@ interface BulkLocationDialogProps {
 export function BulkLocationDialog({ open, onOpenChange, binIds, onDone }: BulkLocationDialogProps) {
   const { activeLocationId } = useAuth();
   const { locations } = useLocationList();
-  const otherLocations = locations.filter((l) => l.id !== activeLocationId);
   const [choice, setChoice] = useState<MoveChoice>(EMPTY_MOVE);
 
   async function apply(ids: string[]) {
@@ -38,7 +37,7 @@ export function BulkLocationDialog({ open, onOpenChange, binIds, onDone }: BulkL
       applyLabel={choice.mode === 'home' ? 'Return home' : 'Move'}
       loadingLabel="Moving..."
     >
-      <MoveFields value={choice} onChange={setChoice} locations={otherLocations} canReturnHome />
+      <MoveFields value={choice} onChange={setChoice} locations={locations} currentLocationId={activeLocationId} canReturnHome />
     </BulkUpdateDialog>
   );
 }

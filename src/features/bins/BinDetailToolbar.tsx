@@ -9,7 +9,7 @@ import { useClickOutside } from '@/lib/useClickOutside';
 import { useMenuKeyboard } from '@/lib/useMenuKeyboard';
 import { usePopover } from '@/lib/usePopover';
 import { cn, focusRing } from '@/lib/utils';
-import type { Bin, Location } from '@/types';
+import type { Bin } from '@/types';
 import { BinTitle } from './BinTitle';
 
 interface BinDetailToolbarProps {
@@ -23,7 +23,6 @@ interface BinDetailToolbarProps {
   isReanalysis: boolean;
   /** Used to surface the (variable) AI credit cost in the Analyze tooltip. */
   analyzePhotoCount: number;
-  otherLocations: Location[];
   onClose: () => void;
   onPrev: (() => void) | null;
   onNext: (() => void) | null;
@@ -58,7 +57,6 @@ export function BinDetailToolbar({
   isAnalyzing,
   isReanalysis,
   analyzePhotoCount,
-  otherLocations,
   onClose,
   onPrev,
   onNext,
@@ -280,7 +278,7 @@ export function BinDetailToolbar({
                   Duplicate
                 </button>
               )}
-              {canEdit && otherLocations.length > 0 && (
+              {canEdit && (
                 <button type="button" role="menuitem" className={menuItemBase} onClick={() => handleItem(onMove)}>
                   <ArrowRightLeft className="h-4 w-4 text-[var(--text-tertiary)]" />
                   Move

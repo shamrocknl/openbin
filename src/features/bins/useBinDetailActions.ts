@@ -15,7 +15,7 @@ import { useDictation } from '@/lib/useDictation';
 import { usePermissions } from '@/lib/usePermissions';
 import type { AiSuggestions, Bin } from '@/types';
 import type { MoveChoice } from './MoveFields';
-import { addBin, addItemsToBin, deleteBin, moveBin, restoreBin, updateBin } from './useBins';
+import { addBin, addItemsToBin, deleteBin, moveBin, restoreBin, returnBinHome, updateBin } from './useBins';
 import { useQuickAdd } from './useQuickAdd';
 
 export function useBinDetailActions(bin: Bin | null | undefined, id: string | undefined) {
@@ -27,7 +27,7 @@ export function useBinDetailActions(bin: Bin | null | undefined, id: string | un
   const t = useTerminology();
 
   const { locations } = useLocationList();
-  const otherLocations = locations.filter((l) => l.id !== bin?.location_id);
+  const allLocations = locations;
 
   const { photos } = usePhotos(id);
   const { settings: aiSettings } = useAiSettings();
@@ -86,18 +86,25 @@ export function useBinDetailActions(bin: Bin | null | undefined, id: string | un
     if (!id || !bin) return;
     try {
       const originalLocationId = bin.location_id;
+      const originalAreaId = bin.area_id;
+      const wasAway = !!bin.home_location_id;
       const targetLoc = locations.find((l) => l.id === choice.locationId);
+      const sameLocation = choice.mode !== 'home' && choice.locationId === originalLocationId;
       await moveBin(id, choice);
       setMoveOpen(false);
-      navigate('/bins');
+      // Returning home or changing the area stays on the bin; a move to another location leaves it.
+      if (choice.mode !== 'home' && !sameLocation) navigate('/bins');
       showToast({
         message: choice.mode === 'home'
           ? `Back home in ${bin.home_location_name ?? t.location}`
-          : `Moved to ${targetLoc?.name ?? t.location}${choice.mode === 'temporary' ? ' for a while' : ''}`,
-        action: {
+          : sameLocation
+            ? `Moved to another ${t.area}${choice.mode === 'temporary' ? ' for a while' : ''}`
+            : `Moved to ${targetLoc?.name ?? t.location}${choice.mode === 'temporary' ? ' for a while' : ''}`,
+        action: choice.mode === 'home' ? undefined : {
           label: 'Undo',
           onClick: async () => {
-            await moveBin(id, originalLocationId);
+            if (choice.mode === 'temporary' && !wasAway) await returnBinHome(id);
+            else await moveBin(id, { mode: 'permanent', locationId: originalLocationId, areaId: originalAreaId });
           },
         },
       });
@@ -240,7 +247,7 @@ export function useBinDetailActions(bin: Bin | null | undefined, id: string | un
     lastSuggestions,
     // Data
     photos,
-    otherLocations,
+    allLocations,
     quickAdd,
     dictation,
     canTranscribe,

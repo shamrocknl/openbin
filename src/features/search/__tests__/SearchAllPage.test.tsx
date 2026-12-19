@@ -30,7 +30,9 @@ describe('SearchAllPage', () => {
     renderPage();
     expect(await screen.findByText(/TEST-Pantry-Zeeland · in Kitchen at Zeeland/)).toBeInTheDocument();
     expect(screen.getByText(/in Living room \(home: Garage\) at Home/)).toBeInTheDocument();
-    expect(screen.getByText('in transit')).toBeInTheDocument();
+    // An item marked "bring next trip" is on its way: it names the target and the bin it still sits in
+    expect(screen.getByText('in transit to Zeeland')).toBeInTheDocument();
+    expect(screen.getByText('in transit to Zeeland (from Coats, in Home at Home)')).toBeInTheDocument();
   });
 
   it('switches to the result\'s location and opens the bin', async () => {
@@ -41,6 +43,7 @@ describe('SearchAllPage', () => {
   });
 
   it('describes an item on its way', () => {
-    expect(itemWhere({ in_transit: true, bring_to_location_name: 'Zeeland', place: 'in Coats', location_name: 'Home' })).toBe('in transit to Zeeland, now in Coats at Home');
+    expect(itemWhere({ in_transit: true, bring_to_location_name: 'Zeeland', bin_name: 'Coats', place: 'in Hallway', location_name: 'Home' })).toBe('in transit to Zeeland (from Coats, in Hallway at Home)');
+    expect(itemWhere({ in_transit: false, bring_to_location_name: null, bin_name: 'Coats', place: 'in Hallway', location_name: 'Home' })).toBe('Coats · in Hallway at Home');
   });
 });
