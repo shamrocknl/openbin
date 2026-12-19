@@ -18,7 +18,7 @@ describe('starting on a database from before Phase 3', () => {
     db.pragma('foreign_keys = OFF');
     db.exec(schema);
     db.exec(POST_MIGRATION_INDEXES);
-    for (const col of ['home_location_id', 'home_area_id', 'back_by_date']) db.exec(`ALTER TABLE bins DROP COLUMN ${col}`);
+    for (const col of ['home_location_id', 'home_area_id', 'back_by_date', 'checked_out_to', 'checked_out_at', 'checked_out_by', 'checked_out_back_by', 'season_reminder']) db.exec(`ALTER TABLE bins DROP COLUMN ${col}`);
     db.exec('ALTER TABLE bin_items DROP COLUMN bring_to_location_id');
     db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL DEFAULT (datetime('now')))");
     for (const m of migrations) {
@@ -32,6 +32,7 @@ describe('starting on a database from before Phase 3', () => {
 
     const row = db.prepare('SELECT home_location_id, home_area_id, back_by_date FROM bins WHERE id = ?').get('b1');
     expect(row).toEqual({ home_location_id: null, home_area_id: null, back_by_date: null });
+    expect(db.prepare('SELECT checked_out_to, season_reminder FROM bins WHERE id = ?').get('b1')).toEqual({ checked_out_to: null, season_reminder: null });
     expect(() => db.prepare('SELECT bring_to_location_id FROM bin_items').all()).not.toThrow();
   });
 });

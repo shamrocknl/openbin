@@ -115,3 +115,15 @@ describe('moving a bin to another area of the same location', () => {
     expect(home2.body.home_location_id).toBeNull();
   });
 });
+
+describe('returning home to a place without an area', () => {
+  it('works within the same location', async () => {
+    const { token, home, bin, move } = await twoLocations();
+    await request(app).put(`/api/bins/${bin.id}`).set(auth(token)).send({ areaId: null });
+    const living = await createTestArea(app, token, home.id, 'Living room');
+    await move(bin.id, { locationId: home.id, areaId: living.id, mode: 'temporary' });
+    const back = await move(bin.id, { mode: 'home' });
+    expect(back.status).toBe(200);
+    expect(back.body).toMatchObject({ area_id: null, home_location_id: null });
+  });
+});
