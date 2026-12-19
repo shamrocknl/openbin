@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildJob, parseDymoTarget, sendToTarget } from '../dymoPrinter.js';
-import { type Bitmap1, CMD, encodeJob, rotate90 } from '../dymoProtocol.js';
+import { type Bitmap1, CMD, cropLeadingBlankRows, encodeJob, rotate90 } from '../dymoProtocol.js';
 
 function bm(width: number, rows: string[]): Bitmap1 {
   return { width, height: rows.length, pixels: Uint8Array.from(rows.join('').split('').map((c) => (c === '#' ? 1 : 0))) };
@@ -100,5 +100,24 @@ describe('sendToTarget', () => {
   });
   it('reports an unreachable printer', async () => {
     await expect(sendToTarget({ kind: 'device', path: '/nonexistent/lp0' }, Buffer.from([1]))).rejects.toThrow();
+  });
+});
+
+describe('cropLeadingBlankRows', () => {
+  it('cuts blank rows from the start, up to the requested amount', () => {
+    const r = cropLeadingBlankRows(bm(3, ['...', '...', '...', '#..', '...']), 2);
+    expect(r.height).toBe(3);
+    expect(Array.from(r.pixels)).toEqual([0, 0, 0, 1, 0, 0, 0, 0, 0]);
+  });
+
+  it('never cuts into ink', () => {
+    const r = cropLeadingBlankRows(bm(3, ['...', '#..', '...']), 5);
+    expect(r.height).toBe(2);
+    expect(r.pixels[0]).toBe(1);
+  });
+
+  it('leaves a bitmap with ink in the first row alone', () => {
+    const input = bm(2, ['#.', '..']);
+    expect(cropLeadingBlankRows(input, 3)).toBe(input);
   });
 });

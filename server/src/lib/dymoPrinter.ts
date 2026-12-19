@@ -3,7 +3,7 @@ import net from 'node:net';
 import sharp from 'sharp';
 import { query } from '../db.js';
 import { config } from './config.js';
-import { type Bitmap1, DPI, encodeJob, HEAD_DOTS, rotate90 } from './dymoProtocol.js';
+import { type Bitmap1, cropLeadingBlankRows, DPI, encodeJob, HEAD_DOTS, rotate90 } from './dymoProtocol.js';
 
 export type DymoTarget = { kind: 'device'; path: string } | { kind: 'tcp'; host: string; port: number };
 
@@ -98,7 +98,9 @@ export function buildJob(images: Array<{ bitmap: Bitmap1; copies: number }>): Bu
     if (oriented.width > HEAD_DOTS) {
       throw new Error(`Label is too wide for the print head (${HEAD_DOTS} dots at ${DPI} dpi)`);
     }
-    for (let i = 0; i < copies; i++) labels.push(oriented);
+    const feedOffsetDots = Math.round((config.dymoFeedOffsetMm / 25.4) * DPI);
+    const trimmed = cropLeadingBlankRows(oriented, feedOffsetDots);
+    for (let i = 0; i < copies; i++) labels.push(trimmed);
   }
   return encodeJob(labels, { dotTabBytes: config.dymoDotTab });
 }

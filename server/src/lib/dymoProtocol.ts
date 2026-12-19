@@ -50,6 +50,27 @@ export function rotate90(bm: Bitmap1): Bitmap1 {
   return { width: h, height: w, pixels: out };
 }
 
+/**
+ * Cut up to `rows` blank rows from the start of the feed direction, never touching ink.
+ * Used to pull artwork back onto the label when the printer starts late (see DYMO_FEED_OFFSET_MM).
+ */
+export function cropLeadingBlankRows(bm: Bitmap1, rows: number): Bitmap1 {
+  let blank = 0;
+  while (blank < bm.height && blank < rows) {
+    let inked = false;
+    for (let x = 0; x < bm.width; x++) {
+      if (bm.pixels[blank * bm.width + x]) {
+        inked = true;
+        break;
+      }
+    }
+    if (inked) break;
+    blank++;
+  }
+  if (blank === 0) return bm;
+  return { width: bm.width, height: bm.height - blank, pixels: bm.pixels.slice(blank * bm.width) };
+}
+
 function packLine(bm: Bitmap1, row: number, bytes: number): Uint8Array {
   const line = new Uint8Array(bytes);
   for (let x = 0; x < bm.width && x < bytes * 8; x++) {
