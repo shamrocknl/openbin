@@ -1,6 +1,6 @@
 import { query } from '../db.js';
 import { type SpareElsewhere, spareElsewhere } from './crossLocation.js';
-import { getMinimum, linkUnlinkedItems, productStock } from './products.js';
+import { getMinimum, linkUnlinkedItems, productHasItems, productStock } from './products.js';
 import { isReminderDue, parseSeasonReminder } from './seasonReminder.js';
 
 export type ActivityFilter = 'moves' | 'stock' | 'all';
@@ -119,6 +119,8 @@ export async function buildDashboardSummary(opts: SummaryOptions) {
     ids,
   );
   for (const m of mins.rows) {
+    // A product without any item left (e.g. its last bin was deleted) is nothing to restock
+    if (!(await productHasItems(m.product_id))) continue;
     const min = (await getMinimum(m.product_id, m.location_id)) ?? 0;
     const stock = await productStock(m.product_id, m.location_id);
     if (stock >= min) continue;

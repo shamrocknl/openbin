@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { query } from '../db.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { spareElsewhere } from '../lib/crossLocation.js';
-import { getMinimum, productStock, syncLocationShopping } from '../lib/products.js';
+import { getMinimum, productHasItems, productStock, syncLocationShopping } from '../lib/products.js';
 import { authenticate } from '../middleware/auth.js';
 import { requireLocationMember } from '../middleware/locationAccess.js';
 
@@ -25,6 +25,7 @@ tripRouter.get(
     );
     const restock = [];
     for (const m of mins.rows) {
+      if (!(await productHasItems(m.product_id))) continue;
       const min = (await getMinimum(m.product_id, locationId)) ?? 0;
       const stock = await productStock(m.product_id, locationId);
       if (stock >= min) continue;

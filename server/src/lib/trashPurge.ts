@@ -3,6 +3,7 @@ import { d, query } from '../db.js';
 import { config } from './config.js';
 import { createLogger } from './logger.js';
 import { safePath } from './pathSafety.js';
+import { pruneOrphanProducts } from './products.js';
 
 const log = createLogger('trashPurge');
 
@@ -40,6 +41,8 @@ export async function purgeExpiredTrash(locationId: string): Promise<void> {
       `DELETE FROM bins WHERE id IN (${placeholders})`,
       binIds
     );
+
+    await pruneOrphanProducts();
 
     // Clean up photo files from disk (parallel async I/O)
     await Promise.allSettled(
