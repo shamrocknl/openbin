@@ -956,3 +956,32 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .animate-\[dictation-progress_1\.5s_linear\] { animation: none; width: 100%; }
 }
+
+/* Notes editor (TipTap): Tailwind preflight strips default heading, list and
+   link styling, so formatting looked like it had no effect. */
+.notes-editor > * + * { margin-top: 0.5rem; }
+.notes-editor h1,
+.notes-editor h2,
+.notes-editor h3 { font-weight: 600; line-height: 1.25; margin-top: 1rem; }
+.notes-editor h1 { font-size: 1.5rem; }
+.notes-editor h2 { font-size: 1.25rem; }
+.notes-editor h3 { font-size: 1.1rem; }
+.notes-editor ul { list-style: disc; padding-left: 1.5rem; }
+.notes-editor ol { list-style: decimal; padding-left: 1.5rem; }
+.notes-editor li > p { margin: 0; }
+.notes-editor a { color: var(--accent); text-decoration: underline; cursor: pointer; }
+.notes-editor strong { font-weight: 600; }
+.notes-editor em { font-style: italic; }
+.notes-editor blockquote { border-left: 3px solid var(--border-flat); padding-left: 0.75rem; color: var(--text-secondary); }
+.notes-editor code { font-family: ui-monospace, monospace; font-size: 0.9em; }
+.notes-editor ul[data-type="taskList"] { list-style: none; padding-left: 0.25rem; }
+.notes-editor ul[data-type="taskList"] li { display: flex; align-items: flex-start; gap: 0.5rem; }
+.notes-editor ul[data-type="taskList"] li > label { margin-top: 0.2rem; }
+.notes-editor ul[data-type="taskList"] li > div { flex: 1; }
+.notes-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--text-tertiary);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
