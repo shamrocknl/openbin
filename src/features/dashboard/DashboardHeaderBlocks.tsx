@@ -68,7 +68,7 @@ function Tile({ tile, active, onSelect }: { tile: SummaryTile; active: boolean; 
 export function LocationTiles({ tiles, scope, onChange }: { tiles: SummaryTile[]; scope: string | null; onChange: (id: string | null) => void }) {
   if (tiles.length === 0) return null;
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="location-tiles">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="location-tiles" data-tour="dashboard-overview">
       {tiles.map((tile) => (
         <Tile key={tile.id} tile={tile} active={tile.id === scope} onSelect={() => onChange(tile.id === scope ? null : tile.id)} />
       ))}
