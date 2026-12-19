@@ -34,9 +34,11 @@ export async function addToShoppingList(
   locationId: string,
   name: string,
   originBinId?: string | null,
+  productId?: string | null,
 ): Promise<ShoppingListEntry> {
-  const body: { name: string; originBinId?: string | null } = { name };
+  const body: { name: string; originBinId?: string | null; productId?: string | null } = { name };
   if (originBinId) body.originBinId = originBinId;
+  if (productId) body.productId = productId;
   const result = await apiFetch<{ entry: ShoppingListEntry }>(
     `/api/locations/${locationId}/shopping-list`,
     { method: 'POST', body },

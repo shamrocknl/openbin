@@ -5,7 +5,7 @@ import { requireMemberOrAbove, verifyBinAccess } from '../lib/binAccess.js';
 import { NotFoundError, ValidationError } from '../lib/httpErrors.js';
 import { recordItemEvent } from '../lib/itemEvents.js';
 import { defaultKindForBin, normalizeExpiryDate } from '../lib/itemFields.js';
-import { syncLocationShopping } from '../lib/products.js';
+import { ensureProduct, linkUnlinkedItems, syncLocationShopping } from '../lib/products.js';
 import { logRouteActivity } from '../lib/routeHelpers.js';
 import { authenticate } from '../middleware/auth.js';
 import { requireLocationMember } from '../middleware/locationAccess.js';
@@ -401,6 +401,7 @@ locationShoppingListRouter.post(
     const userId = req.user!.id;
     const rawName: unknown = req.body?.name;
     const rawOriginBinId: unknown = req.body?.originBinId;
+    const rawProductId: unknown = req.body?.productId;
 
     if (typeof rawName !== 'string') throw new ValidationError('name is required');
     const name = rawName.trim();
@@ -419,11 +420,24 @@ locationShoppingListRouter.post(
 
     await requireMemberOrAbove(locationId, userId, 'add to shopping list');
 
+    // Linked to an existing item: the product it belongs to, and the bin it goes back to.
+    let productId: string | null = null;
+    if (rawProductId != null && rawProductId !== '') {
+      if (typeof rawProductId !== 'string') throw new ValidationError('productId must be a string');
+      const product = await query<{ id: string }>('SELECT id FROM products WHERE id = $1', [rawProductId]);
+      if (product.rows.length === 0) throw new NotFoundError('Product not found');
+      productId = rawProductId;
+    } else if (originBinId) {
+      // Chosen from a bin: link by name, the same way items are linked to products.
+      await linkUnlinkedItems(locationId);
+      productId = await ensureProduct(name);
+    }
+
     const id = generateUuid();
     await query(
-      `INSERT INTO shopping_list_items (id, location_id, name, origin_bin_id, created_by, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, locationId, name, originBinId, userId, new Date().toISOString()],
+      `INSERT INTO shopping_list_items (id, location_id, name, origin_bin_id, product_id, target_bin_id, created_by, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [id, locationId, name, originBinId, productId, originBinId, userId, new Date().toISOString()],
     );
 
     const result = await query<{
