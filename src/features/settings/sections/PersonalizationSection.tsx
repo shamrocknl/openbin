@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { useAppSettings } from '@/lib/appSettings';
+import { BinTypesSettings } from '../BinTypesSettings';
 import { SettingsPageHeader } from '../SettingsPageHeader';
 import { SettingsSection } from '../SettingsSection';
 import { SavedBadge, useSavedFlash } from '../useSavedFlash';
@@ -86,6 +87,14 @@ export function PersonalizationSection() {
           Reset to defaults
         </Button>
       </div>
+
+      <SettingsSection
+        label="Bin types"
+        dividerAbove
+        description="Rename a type, or merge it into another one: its bins move to the type you pick and the old type is removed."
+      >
+        <BinTypesSettings />
+      </SettingsSection>
     </>
   );
 }
