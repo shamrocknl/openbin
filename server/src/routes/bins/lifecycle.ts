@@ -7,6 +7,7 @@ import { BIN_SELECT_COLS, fetchBinById } from '../../lib/binQueries.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/httpErrors.js';
 import { cleanupBinPhotos } from '../../lib/photoCleanup.js';
 import { assertLocationWritable } from '../../lib/planGate.js';
+import { pruneOrphanProducts } from '../../lib/products.js';
 import { logRouteActivity } from '../../lib/routeHelpers.js';
 import { purgeExpiredTrash } from '../../lib/trashPurge.js';
 
@@ -119,6 +120,7 @@ router.delete('/:id/permanent', asyncHandler(async (req, res) => {
   ]);
 
   await query('DELETE FROM bins WHERE id = $1', [id]);
+  await pruneOrphanProducts();
 
   await Promise.all([
     cleanupBinPhotos(id, photosResult.rows),

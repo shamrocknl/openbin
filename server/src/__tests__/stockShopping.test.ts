@@ -199,3 +199,45 @@ describe('minimums at two locations', () => {
     expect(min(second.id)).toBe(3);
   });
 });
+
+describe('deleting the last bin of a product', () => {
+  async function minimumRows(token: string) {
+    return (await request(app).get('/api/dashboard/summary').set(auth(token))).body.attention.rows.filter((r: any) => r.type === 'below_minimum');
+  }
+
+  it('leaves no below-minimum ghost once the bin is deleted permanently, and keeps the product while the bin is in the trash', async () => {
+    const { token, shelf1, add, setMin } = await pantry();
+    const rice = await add(shelf1, 'Rice', 1);
+    await setMin(shelf1, rice, 4);
+    expect(await minimumRows(token)).toHaveLength(1);
+
+    // In the trash the bin can come back: product and minimum stay
+    expect((await request(app).delete(`/api/bins/${shelf1.id}`).set(auth(token))).status).toBe(200);
+    expect((await query("SELECT id FROM products WHERE name_key = 'rice'")).rows).toHaveLength(1);
+
+    expect((await request(app).delete(`/api/bins/${shelf1.id}/permanent`).set(auth(token))).status).toBe(200);
+    expect((await query("SELECT id FROM products WHERE name_key = 'rice'")).rows).toHaveLength(0);
+    expect((await query("SELECT lm.product_id FROM location_minimums lm JOIN products p ON p.id = lm.product_id WHERE p.name_key = 'rice'")).rows).toHaveLength(0);
+    expect((await query("SELECT id FROM shopping_list_items WHERE source = 'automatic'")).rows).toHaveLength(0);
+    expect(await minimumRows(token)).toHaveLength(0);
+  });
+
+  it('keeps the product when another bin still holds it', async () => {
+    const { token, shelf1, shelf3, add, setMin } = await pantry();
+    const a = await add(shelf1, 'Rice', 1);
+    await add(shelf3, 'rice', 2);
+    await setMin(shelf1, a, 6);
+    await request(app).delete(`/api/bins/${shelf1.id}`).set(auth(token));
+    await request(app).delete(`/api/bins/${shelf1.id}/permanent`).set(auth(token));
+    expect((await query("SELECT id FROM products WHERE name_key = 'rice'")).rows).toHaveLength(1);
+    expect((await query("SELECT lm.min_stock FROM location_minimums lm JOIN products p ON p.id = lm.product_id WHERE p.name_key = 'rice'")).rows).toHaveLength(1);
+  });
+
+  it('ignores a ghost minimum on the dashboard even before any cleanup ran', async () => {
+    const { token, shelf1, add, setMin } = await pantry();
+    const rice = await add(shelf1, 'Rice', 1);
+    await setMin(shelf1, rice, 4);
+    await query("UPDATE bin_items SET deleted_at = '2026-12-01 10:00:00'");
+    expect(await minimumRows(token)).toHaveLength(0);
+  });
+});

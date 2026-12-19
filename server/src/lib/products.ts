@@ -131,3 +131,36 @@ export async function syncLocationShopping(locationId: string, userId: string | 
   );
   for (const r of ids.rows) await syncProductShopping(locationId, r.product_id, userId, q);
 }
+
+
+/**
+ * Products that no live item points to any more and that no manual shopping entry needs.
+ * Items in the trash still count (the bin can come back); removed items and permanently deleted bins do not.
+ */
+export const ORPHAN_PRODUCTS_SQL = `
+  SELECT p.id FROM products p
+  WHERE NOT EXISTS (SELECT 1 FROM bin_items bi WHERE bi.product_id = p.id AND bi.deleted_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM shopping_list_items s WHERE s.product_id = p.id AND s.source <> 'automatic')`;
+
+/**
+ * Remove the products that have no items left, with their minimums and automatic shopping entries,
+ * so a deleted last bin leaves no "below minimum" ghost behind. Returns how many products went.
+ */
+export async function pruneOrphanProducts(q: QueryFn = query): Promise<number> {
+  const orphans = await q<{ id: string }>(ORPHAN_PRODUCTS_SQL);
+  if (orphans.rows.length === 0) return 0;
+  for (const { id } of orphans.rows) {
+    await q("DELETE FROM shopping_list_items WHERE product_id = $1 AND source = 'automatic'", [id]);
+    await q('DELETE FROM location_minimums WHERE product_id = $1', [id]);
+    // Removed (not deleted) items may still carry the id; they are relinked by name if restored
+    await q('UPDATE bin_items SET product_id = NULL WHERE product_id = $1', [id]);
+    await q('DELETE FROM products WHERE id = $1', [id]);
+  }
+  return orphans.rows.length;
+}
+
+/** True when at least one live item (any location) is linked to the product. */
+export async function productHasItems(productId: string, q: QueryFn = query): Promise<boolean> {
+  const r = await q('SELECT 1 FROM bin_items WHERE product_id = $1 AND deleted_at IS NULL LIMIT 1', [productId]);
+  return r.rows.length > 0;
+}
