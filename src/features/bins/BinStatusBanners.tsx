@@ -2,13 +2,12 @@ import { BellRing, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
+import { formatDate } from '@/lib/utils';
 import type { Bin } from '@/types';
 import { isLentOverdue, parseSeasonReminder, reminderWhen, returnLentBin, saveSeasonReminder } from './lendAndReminder';
 import { SeasonReminderDialog } from './SeasonReminderDialog';
 
-function dateText(iso: string | null | undefined): string {
-  return iso ? new Date(iso.length > 10 ? iso : `${iso}T00:00:00`).toLocaleDateString() : '';
-}
+const dateText = formatDate;
 
 /** "Out with Sam since …, back by …" with a Return button; overdue is marked. */
 export function LentBanner({ bin, canWrite }: { bin: Bin; canWrite: boolean }) {

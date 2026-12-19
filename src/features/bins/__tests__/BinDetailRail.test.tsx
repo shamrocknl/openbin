@@ -110,3 +110,23 @@ describe('BinDetailRail area picker', () => {
     expect(screen.getByText('area-picker:loc-2')).toBeInTheDocument();
   });
 });
+
+describe('BinDetailRail home', () => {
+  it('shows location and area as home for a bin that is not away', () => {
+    render(
+      <MemoryRouter>
+        <BinDetailRail {...baseProps} bin={{ ...bin, location_name: 'Rouwhorst Storage', area_name: 'TEST area 2' }} />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('bin-home')).toHaveTextContent('Rouwhorst Storage / TEST area 2');
+  });
+
+  it('shows the home of a bin that is away, with "no area" when it had none', () => {
+    render(
+      <MemoryRouter>
+        <BinDetailRail {...baseProps} bin={{ ...bin, location_name: 'Zeeland', home_location_id: 'h', home_location_name: 'Rouwhorst Storage', home_area_id: null, home_area_name: null }} />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('bin-home')).toHaveTextContent('Rouwhorst Storage / no area (away)');
+  });
+});

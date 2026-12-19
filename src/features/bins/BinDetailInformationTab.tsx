@@ -5,7 +5,7 @@ import { binLabel } from '@/lib/binLabel';
 import { resolveColor } from '@/lib/colorPalette';
 import { resolveBinIcon } from '@/lib/iconMap';
 import { generateQRDataURL } from '@/lib/qr';
-import { relativeTime, sectionHeader, sectionHeaderRow } from '@/lib/utils';
+import { formatDate, relativeTime, sectionHeader, sectionHeaderRow } from '@/lib/utils';
 import type { Bin } from '@/types';
 import { BinDetailActivitySection } from './BinDetailActivitySection';
 
@@ -43,15 +43,7 @@ export function BinDetailInformationTab({ bin }: BinDetailInformationTabProps) {
     };
   }, [bin.id, cardBg]);
 
-  const createdAbsolute = useMemo(
-    () =>
-      new Date(bin.created_at).toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      }),
-    [bin.created_at],
-  );
+  const createdAbsolute = useMemo(() => formatDate(bin.created_at), [bin.created_at]);
 
   return (
     <div className="flex flex-col gap-8">

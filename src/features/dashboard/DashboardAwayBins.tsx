@@ -1,6 +1,6 @@
 import { Plane } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { AwayPill, awayLabel } from '@/features/bins/AwayPill';
+import { AwayPill } from '@/features/bins/AwayPill';
 import { Events } from '@/lib/eventBus';
 import { useListData } from '@/lib/useListQuery';
 import { cn, flatCard } from '@/lib/utils';
@@ -27,16 +27,15 @@ export function DashboardAwayBins({ locationId }: { locationId: string }) {
                 onClick={() => navigate(`/bin/${bin.id}`)}
                 className="w-full text-left flex items-center gap-3 px-2.5 py-2 min-h-[52px] rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)] focus-visible:ring-2 focus-visible:ring-[var(--accent)] outline-none"
               >
-                <div className="flex-1 min-w-0">
-                  <p className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">{bin.name}</p>
-                  <p className="text-[11.5px] text-[var(--text-tertiary)] truncate">
+                <div className="flex-1 min-w-0 flex flex-col items-start gap-1">
+                  <p className="max-w-full text-[13.5px] font-medium text-[var(--text-primary)] truncate">{bin.name}</p>
+                  <p className="max-w-full text-[11.5px] text-[var(--text-tertiary)] truncate">
                     {bin.direction === 'away'
                       ? `Now in ${bin.location_name ?? 'another location'}${bin.area_name ? `, ${bin.area_name}` : ''}`
                       : `Visiting from ${bin.home_location_name}`}
                   </p>
+                  <AwayPill bin={bin} />
                 </div>
-                <AwayPill bin={bin} />
-                <span className="sr-only">{awayLabel(bin)}</span>
               </button>
             </li>
           ))}

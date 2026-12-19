@@ -17,6 +17,7 @@ import { buildViewSearchParams } from '@/features/bins/useBinSearchParams';
 import { useAllTags } from '@/features/bins/useBins';
 import { useBulkActions } from '@/features/bins/useBulkActions';
 import { useBulkDialogs } from '@/features/bins/useBulkDialogs';
+import { useLentBins } from '@/features/bins/useLentBins';
 import { DashboardChecklist } from '@/features/checklist/DashboardChecklist';
 import { useScanDialog } from '@/features/qrcode/ScanDialogContext';
 import { ScanMoveDialog } from '@/features/qrcode/ScanMoveDialog';
@@ -53,6 +54,7 @@ export function DashboardPage() {
   const t = useTerminology();
   const navigate = useNavigate();
   const { activeLocationId } = useAuth();
+  const { lent } = useLentBins(activeLocationId);
   const { openScanDialog } = useScanDialog();
   const { aiEnabled, aiGated } = useAiEnabled();
   const { isGated, isSelfHosted } = usePlan();
@@ -303,8 +305,8 @@ export function DashboardPage() {
                   />
                   <StatCard
                     label="Checked out"
-                    value={checkoutCount}
-                    variant={checkoutCount > 0 ? 'warning' : 'default'}
+                    value={checkoutCount + lent.length}
+                    variant={checkoutCount + lent.length > 0 ? 'warning' : 'default'}
                     onClick={() => navigate('/checkouts')}
                   />
                 </div>

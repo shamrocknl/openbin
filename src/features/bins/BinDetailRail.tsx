@@ -163,6 +163,15 @@ export function BinDetailRail({
           )}
         </div>
 
+        <div className={META_FIELD}>
+          <span className={sectionHeader}>Home</span>
+          <p className="text-[15px] text-[var(--text-primary)]" data-testid="bin-home">
+            {bin.home_location_id
+              ? `${bin.home_location_name || 'Unknown'} / ${bin.home_area_name || 'no area'} (away)`
+              : `${bin.location_name ?? ''} / ${bin.area_name || 'no area'}`}
+          </p>
+        </div>
+
         <div className={cn(META_FIELD, autoSave.savedFields.has('tags') && 'animate-save-flash')}>
           <span className={sectionHeader}>Tags</span>
           {canEdit ? (

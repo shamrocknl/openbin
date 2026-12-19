@@ -1,3 +1,4 @@
+import { formatDate } from '@/lib/utils';
 import type { BinItem } from '@/types';
 
 /** Days ahead (today included) in which an expiry date is shown amber. */
@@ -31,10 +32,9 @@ export function expiryState(date: string | null | undefined, today: string = tod
   return 'ok';
 }
 
-/** Short date for the list, e.g. "12 Jan 2027". */
+/** The date as shown in lists: ISO (2027-01-12), like every other stock date. */
 export function formatExpiry(date: string): string {
-  const d = new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)));
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDate(date);
 }
 
 /** Counts for the summary line. Items out of stock are not counted. */
