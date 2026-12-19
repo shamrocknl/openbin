@@ -80,7 +80,7 @@ describe('GET /api/dashboard/summary', () => {
     // tiles
     const tile = (name: string) => s.locations.find((l: any) => l.name === name);
     expect(tile('Home')).toMatchObject({ needs_attention: 6, away: 1, below_minimum: 1, visiting: 0 });
-    expect(tile('Zeeland')).toMatchObject({ visiting: 1, needs_attention: 0 });
+    expect(tile('Zeeland')).toMatchObject({ visiting: 1, needs_attention: 3 }); // tent, pasta spare, reminder target
     expect(tile('Home').items).toBeGreaterThan(0);
   });
 
@@ -240,5 +240,22 @@ describe('needs_organizing bin filter (dashboard banner)', () => {
     await add(full, { name: 'Thing' });
     const res = await request(app).get(`/api/bins?location_id=${home.id}&needs_organizing=true`).set(auth(token));
     expect(res.body.results.map((b: any) => b.name)).toEqual(['Full']);
+  });
+});
+
+describe('tile count and filtered list use one rule', () => {
+  it('the needs-attention count of a tile equals the rows shown when that location is selected', async () => {
+    const { token, home, zeeland, add, summary } = await setup();
+    const pantry = await createTestBin(app, token, zeeland.id, { name: 'Chalet pantry' });
+    const pasta = await add(pantry, { name: 'Pasta', quantity: 1, kind: 'consumable' });
+    await request(app).put(`/api/bins/${pantry.id}/items/${pasta.id}`).set(auth(token)).send({ name: 'Pasta', minStock: 4 });
+    const shelf = await createTestBin(app, token, home.id, { name: 'Home shelf' });
+    await add(shelf, { name: 'Pasta', quantity: 6, kind: 'consumable' });
+    for (const loc of [home, zeeland]) {
+      const all = await summary();
+      const scoped = await summary(`?location_id=${loc.id}`);
+      expect(all.locations.find((l: any) => l.id === loc.id).needs_attention).toBe(scoped.attention.total);
+    }
+    expect((await summary(`?location_id=${home.id}`)).attention.total).toBe(1);
   });
 });
