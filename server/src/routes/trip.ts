@@ -45,14 +45,14 @@ tripRouter.get(
 
     // 3. Clothes and other items with an owner that are kept elsewhere
     const owned = await query(
-      `SELECT bi.id AS item_id, bi.name, bi.quantity, bi.size, bi.owner_user_id, u.display_name AS owner_name,
+      `SELECT bi.id AS item_id, bi.name, bi.quantity, bi.size, bi.owner_user_id, COALESCE(u.display_name, bi.owner_name) AS owner_name,
               b.id AS bin_id, b.name AS bin_name, b.tags, b.location_id, l.name AS location_name
        FROM bin_items bi JOIN bins b ON b.id = bi.bin_id JOIN locations l ON l.id = b.location_id
-       JOIN users u ON u.id = bi.owner_user_id
+       LEFT JOIN users u ON u.id = bi.owner_user_id
        JOIN location_members lm ON lm.location_id = b.location_id AND lm.user_id = $2
-       WHERE bi.owner_user_id IS NOT NULL AND b.location_id <> $1 AND bi.deleted_at IS NULL AND b.deleted_at IS NULL
+       WHERE (bi.owner_user_id IS NOT NULL OR bi.owner_name IS NOT NULL) AND b.location_id <> $1 AND bi.deleted_at IS NULL AND b.deleted_at IS NULL
          AND (b.visibility = 'location' OR b.created_by = $2)
-       ORDER BY u.display_name, bi.name LIMIT 300`,
+       ORDER BY COALESCE(u.display_name, bi.owner_name), bi.name LIMIT 300`,
       [locationId, userId],
     );
 

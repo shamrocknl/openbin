@@ -12,10 +12,12 @@ interface MoveBinDialogProps {
   locations: Location[];
   /** Set while the bin is away: offers "Return home". */
   homeName?: string | null;
+  /** Where the bin is now (kept in the list for an area-only move). */
+  currentLocationId?: string | null;
   onConfirm: (choice: MoveChoice) => void;
 }
 
-export function MoveBinDialog({ open, onOpenChange, binName, locations, homeName, onConfirm }: MoveBinDialogProps) {
+export function MoveBinDialog({ open, onOpenChange, binName, locations, homeName, currentLocationId, onConfirm }: MoveBinDialogProps) {
   const t = useTerminology();
   const [choice, setChoice] = useState<MoveChoice>(EMPTY_MOVE);
 
@@ -28,12 +30,12 @@ export function MoveBinDialog({ open, onOpenChange, binName, locations, homeName
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Move to another {t.location}</DialogTitle>
+          <DialogTitle>Move to another {t.location} or {t.area}</DialogTitle>
           <DialogDescription>
             Where does the &apos;{binName}&apos; {t.bin} go?
           </DialogDescription>
         </DialogHeader>
-        <MoveFields value={choice} onChange={setChoice} locations={locations} canReturnHome={!!homeName} homeName={homeName} />
+        <MoveFields value={choice} onChange={setChoice} locations={locations} canReturnHome={!!homeName} homeName={homeName} currentLocationId={currentLocationId} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => handleOpenChange(false)}>
             Cancel

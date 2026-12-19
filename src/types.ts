@@ -98,6 +98,8 @@ export interface BinItem {
   status?: ItemStatus;
   size?: string | null;
   owner_user_id?: string | null;
+  /** An owner without an account (family member); empty when owner_user_id is set. */
+  owner_name?: string | null;
   notes?: string;
   photo_id?: string | null;
   product_id?: string | null;
@@ -173,6 +175,8 @@ export interface Bin {
   id: string;
   short_code: string;
   location_id: string;
+  /** Name of the location the bin is in now. */
+  location_name?: string;
   name: string;
   area_id: string | null;
   area_name: string;

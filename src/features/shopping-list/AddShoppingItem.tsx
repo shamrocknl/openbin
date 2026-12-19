@@ -12,20 +12,19 @@ interface AddShoppingItemProps {
 }
 
 /**
- * "Add an item" with suggestions: typing shows matching items (name and bin). Choosing one links the
- * entry to that item's product and bin; pressing Add without choosing adds the typed text as it is.
+ * "Add an item" with suggestions: typing shows matching items (name and bin). Choosing one adds the
+ * entry at once, linked to that item's product and bin; pressing Add without choosing adds the typed text as it is.
  */
 export function AddShoppingItem({ locationId }: AddShoppingItemProps) {
   const { showToast } = useToast();
   const listId = useId();
   const [text, setText] = useState('');
-  const [chosen, setChosen] = useState<ItemEntry | null>(null);
   const [suggestions, setSuggestions] = useState<ItemEntry[]>([]);
   const [open, setOpen] = useState(false);
   const query = useDebounce(text.trim(), 250);
 
   useEffect(() => {
-    if (chosen || query.length < 2) {
+    if (query.length < 2) {
       setSuggestions([]);
       return;
     }
@@ -40,23 +39,17 @@ export function AddShoppingItem({ locationId }: AddShoppingItemProps) {
     return () => {
       cancelled = true;
     };
-  }, [query, locationId, chosen]);
+  }, [query, locationId]);
 
-  function choose(item: ItemEntry) {
-    setChosen(item);
-    setText(item.name);
-    setSuggestions([]);
-    setOpen(false);
-  }
-
-  async function add() {
-    const name = text.trim();
+  /** Add an entry: the typed text, or a suggestion that links it to that item's product and bin. */
+  async function add(item?: ItemEntry) {
+    const name = (item?.name ?? text).trim();
     if (!name) return;
     try {
-      await addToShoppingList(locationId, name, chosen?.bin_id ?? null, chosen?.product_id ?? null);
+      await addToShoppingList(locationId, name, item?.bin_id ?? null, item?.product_id ?? null);
       setText('');
-      setChosen(null);
       setSuggestions([]);
+      setOpen(false);
     } catch {
       showToast({ message: 'Failed to add', variant: 'error' });
     }
@@ -68,7 +61,6 @@ export function AddShoppingItem({ locationId }: AddShoppingItemProps) {
         value={text}
         onChange={(e) => {
           setText(e.target.value);
-          setChosen(null);
           setOpen(true);
         }}
         onKeyDown={(e) => {
@@ -102,10 +94,10 @@ export function AddShoppingItem({ locationId }: AddShoppingItemProps) {
               key={s.id}
               type="button"
               role="option"
-              aria-selected={chosen?.id === s.id}
+              aria-selected={false}
               className="flex w-full items-baseline justify-between gap-2 px-3 py-2 text-left text-[13px] hover:bg-[var(--bg-active)]"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(s)}
+              onClick={() => void add(s)}
             >
               <span className="truncate text-[var(--text-primary)]">{s.name}</span>
               <span className="shrink-0 text-[12px] text-[var(--text-tertiary)]">in {s.bin_name}</span>

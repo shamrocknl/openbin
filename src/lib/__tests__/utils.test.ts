@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pluralize } from '@/lib/utils';
+import { formatDate, pluralize } from '@/lib/utils';
 
 describe('pluralize', () => {
   it('returns singular for count 1', () => {
@@ -27,5 +27,14 @@ describe('relativeTime with server timestamps', () => {
     expect(relativeTime('2026-12-19 08:10:00')).toBe('20m ago');
     expect(relativeTime('2026-12-19T08:10:00.000Z')).toBe('20m ago');
     expect(relativeTime('2026-12-19T09:10:00+01:00')).toBe('20m ago');
+  });
+});
+
+describe('formatDate', () => {
+  it('shows every date as YYYY-MM-DD', () => {
+    expect(formatDate('2026-12-19')).toBe('2026-12-19');
+    expect(formatDate('2026-12-19T12:00:00Z')).toMatch(/^2026-12-(19|20)$/);
+    expect(formatDate('2026-12-19 12:00:00')).toMatch(/^2026-12-(19|20)$/);
+    expect(formatDate(null)).toBe('');
   });
 });

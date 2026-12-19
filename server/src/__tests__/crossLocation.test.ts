@@ -86,3 +86,51 @@ describe('bring next trip and the trip page', () => {
     expect(res.status).toBe(422);
   });
 });
+
+describe('in transit and owners without an account', () => {
+  it('shows an item marked "bring next trip" as in transit, with the bin it still sits in, until it is put in a bin', async () => {
+    const { token, home, zeeland, homeBin, zBin, add, get } = await setup();
+    const jacket = await add(zBin, 'Jacket', 1, { kind: 'durable' });
+    expect((await get('/api/search?q=Jacket')).body.items[0]).toMatchObject({ in_transit: false });
+
+    await request(app).put(`/api/bins/${zBin.id}/items/${jacket.id}/bring`).set(auth(token)).send({ locationId: home.id });
+    const hit = (await get('/api/search?q=Jacket')).body.items[0];
+    expect(hit).toMatchObject({ in_transit: true, bring_to_location_name: 'Home', bin_name: 'Cupboard', location_name: 'Zeeland' });
+
+    await request(app).post(`/api/bins/${zBin.id}/items/${jacket.id}/move`).set(auth(token)).send({ toBinId: homeBin.id });
+    expect((await get('/api/search?q=Jacket')).body.items[0]).toMatchObject({ in_transit: false, bin_name: 'Pantry', location_name: 'Home' });
+    expect(zeeland.id).toBeTruthy();
+  });
+
+  it('keeps an owner that has no account, groups the trip list by that name, and one owner at a time', async () => {
+    const { token, home, zBin, add, get } = await setup();
+    const coat = await add(zBin, 'Coat', 1, { kind: 'durable', size: '128' });
+    const put = (body: Record<string, unknown>) =>
+      request(app).put(`/api/bins/${zBin.id}/items/${coat.id}`).set(auth(token)).send({ name: 'Coat', ...body });
+
+    const named = await put({ ownerName: '  Emma ' });
+    expect(named.status).toBe(200);
+    expect(named.body).toMatchObject({ owner_name: 'Emma', owner_user_id: null });
+    expect((await get(`/api/bins/${zBin.id}`)).body.items[0]).toMatchObject({ owner_name: 'Emma' });
+    expect((await get(`/api/locations/${home.id}/trip`)).body.owned).toEqual([expect.objectContaining({ name: 'Coat', owner_name: 'Emma', owner_user_id: null })]);
+
+    // Picking an account owner replaces the name
+    const me = (await get('/api/auth/me')).body.id;
+    const account = await put({ ownerUserId: me });
+    expect(account.body).toMatchObject({ owner_user_id: me, owner_name: null });
+
+    // Editing other fields keeps the name
+    await put({ ownerName: 'Emma' });
+    const renamed = await put({ size: '134' });
+    expect(renamed.body).toMatchObject({ owner_name: 'Emma', size: '134' });
+
+    // Saving the whole item list of the bin (as the bin form does) does not lose the name
+    const rewritten = await request(app).put(`/api/bins/${zBin.id}`).set(auth(token)).send({ items: [{ id: coat.id, name: 'Coat' }] });
+    expect(rewritten.status).toBe(200);
+    expect((await get(`/api/bins/${zBin.id}`)).body.items[0]).toMatchObject({ owner_name: 'Emma' });
+
+    expect((await put({ ownerName: 'x'.repeat(61) })).status).toBe(422);
+    const cleared = await put({ ownerName: null });
+    expect(cleared.body.owner_name).toBeNull();
+  });
+});

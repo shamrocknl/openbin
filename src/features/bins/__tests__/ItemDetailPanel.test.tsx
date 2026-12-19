@@ -29,6 +29,9 @@ vi.mock('@/features/stock/itemActions', () => ({
 
 const { updateItemDetails } = await import('@/features/stock/itemActions');
 const { createCategory } = await import('@/features/stock/useStockLists');
+const { apiFetch } = await import('@/lib/api');
+const { fetchProductStock } = await import('@/features/stock/itemActions');
+const { fetchProductOverview } = await import('@/features/stock/crossLocation');
 
 const drill: BinItem = { id: 'd', name: 'Drill', quantity: 1, kind: 'durable', notes: 'Cordless' };
 
@@ -105,6 +108,40 @@ describe('ItemDetailPanel minimum stock and expiry', () => {
   it('shows the total stock at the location next to the minimum', async () => {
     renderPanel(pasta);
     expect(await screen.findByText(/Now 4 in total/)).toBeInTheDocument();
+  });
+
+  it('counts the stock at the location of the bin, not the active location', async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({ location_id: 'zeeland', items: [] });
+    renderPanel(pasta);
+    await waitFor(() => expect(fetchProductStock).toHaveBeenCalledWith(expect.any(String), 'zeeland'));
+    expect(await screen.findByText(/Now 4 in total/)).toBeInTheDocument();
+  });
+
+  it('has one field for the minimum of the bin location; the Everywhere list only shows it', async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({ location_id: 'zeeland', items: [] });
+    vi.mocked(fetchProductOverview).mockResolvedValueOnce({
+      product_id: 'p',
+      name: 'Pasta',
+      locations: [
+        { location_id: 'zeeland', location_name: 'Zeeland', total: 2, min_stock: 3, bins: [] },
+        { location_id: 'home', location_name: 'Home', total: 5, min_stock: 1, bins: [] },
+      ],
+    });
+    renderPanel({ ...pasta, product_id: 'prod1', min_stock: 3 });
+    // Only the other location can be edited in the list; the bin location is edited in the field above
+    expect(await screen.findByLabelText('Minimum', { selector: '#min-home' })).toBeInTheDocument();
+    expect(document.querySelector('#min-zeeland')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Minimum stock'), { target: { value: '2' } });
+    expect(screen.getByText(/Minimum here: 2/)).toBeInTheDocument();
+  });
+
+  it('lets an owner without an account be typed in', async () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Owner' }));
+    fireEvent.click(await screen.findByText('Someone without an account…'));
+    fireEvent.change(screen.getByLabelText('Owner name'), { target: { value: ' Emma ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateItemDetails).toHaveBeenCalledWith('bin1', 'd', expect.objectContaining({ ownerUserId: null, ownerName: 'Emma' })));
   });
 
   it('saves minimum stock and expiry, and clears them when emptied', async () => {

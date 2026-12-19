@@ -2,7 +2,7 @@ import { UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
-import { cn } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 import { returnLentBin } from './lendAndReminder';
 import type { LentBin } from './useLentBins';
 
@@ -21,7 +21,7 @@ export function LentBinsList({ lent, canWrite, heading = 'Bins lent out' }: { le
               <p className="font-medium truncate">{b.name || b.short_code}</p>
               <p className={cn('text-[12px] truncate', b.overdue ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-[var(--text-tertiary)]')}>
                 Out with {b.checked_out_to}
-                {b.checked_out_at ? `, since ${new Date(b.checked_out_at.replace(' ', 'T') + (b.checked_out_at.includes('Z') ? '' : 'Z')).toLocaleDateString()}` : ''}
+                {b.checked_out_at ? `, since ${formatDate(b.checked_out_at)}` : ''}
                 {b.checked_out_back_by ? `, back by ${b.checked_out_back_by}` : ''}
                 {b.overdue ? ' · Overdue' : ''}
               </p>

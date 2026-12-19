@@ -134,6 +134,7 @@ CREATE TABLE IF NOT EXISTS bin_items (
   status     TEXT NOT NULL DEFAULT 'in_stock' CHECK (status IN ('in_stock', 'out_of_stock')),
   size       TEXT,
   owner_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  owner_name TEXT,
   notes      TEXT NOT NULL DEFAULT '',
   photo_id   TEXT,
   product_id TEXT,

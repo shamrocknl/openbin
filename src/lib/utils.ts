@@ -135,8 +135,16 @@ export function relativeTime(iso: string | null): string {
   return `${Math.floor(months / 12)}y ago`;
 }
 
-/** Short numeric date string (M/D/YYYY) from an ISO timestamp. */
-export function formatDate(dateStr: string): string {
-  const date = new Date(dateStr);
-  return `${date.getMonth() + 1}/${date.getDate()}/${date.getFullYear()}`;
+/**
+ * The one date format used for stock and moving dates: ISO, YYYY-MM-DD.
+ * A date-only value is returned as is; a timestamp becomes the local calendar date.
+ */
+export function formatDate(value: string | null | undefined): string {
+  if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = parseServerDate(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${mm}-${dd}`;
 }

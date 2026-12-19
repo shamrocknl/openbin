@@ -30,7 +30,7 @@ export function buildBinBulkActions(args: BuildBinBulkActionsArgs): BulkAction[]
   const showStyleDivider = Boolean(args.canCopyStyle || args.canPasteStyle);
   return [
     { id: 'tag', icon: Tag, label: 'Tag', onClick: args.onTag, group: 'primary', show: args.isAdmin },
-    { id: 'move', icon: MapPin, label: 'Move', onClick: args.onMove, group: 'primary', show: args.isAdmin },
+    { id: 'move', icon: MapPin, label: 'Set area', onClick: args.onMove, group: 'primary', show: args.isAdmin },
     { id: 'print', icon: Printer, label: 'Print', onClick: args.onPrint ?? (() => {}), group: 'primary', show: Boolean(args.showPrint && args.onPrint) },
     { id: 'delete', icon: Trash2, label: 'Delete', onClick: args.onDelete, group: 'primary', show: args.isAdmin, danger: true },
     { id: 'ai', icon: Sparkles, label: 'AI', onClick: args.onAskAi ?? (() => {}), group: 'primary', show: Boolean((args.aiEnabled || args.aiGated) && args.onAskAi) },

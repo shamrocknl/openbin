@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { fetchProductOverview, type ProductLocationRow, setProductMinimum } from '@/features/stock/crossLocation';
 
 /** The product at every location: bins, quantity, and the minimum per location (editable). */
-export function ProductEverywhere({ productId }: { productId: string }) {
+export function ProductEverywhere({ productId, currentLocationId, currentMinimum }: { productId: string; currentLocationId?: string | null; /** The value of the "Minimum stock" field above; it is the only place to edit this location's minimum. */ currentMinimum?: string }) {
   const [rows, setRows] = useState<ProductLocationRow[] | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
@@ -48,6 +48,11 @@ export function ProductEverywhere({ productId }: { productId: string }) {
               {row.bins.length > 0 && (
                 <p className="text-[12px] text-[var(--text-tertiary)]">{row.bins.map((b) => `${b.bin_name} (${b.quantity})`).join(', ')}</p>
               )}
+              {row.location_id === currentLocationId ? (
+                <p className="text-[12px] text-[var(--text-tertiary)]">
+                  Minimum here: {currentMinimum?.trim() ? currentMinimum : 'none'} (change it in the Minimum stock field above)
+                </p>
+              ) : (
               <div className="flex items-center gap-2">
                 <label className="text-[12px] text-[var(--text-tertiary)]" htmlFor={`min-${row.location_id}`}>Minimum</label>
                 <Input
@@ -61,6 +66,7 @@ export function ProductEverywhere({ productId }: { productId: string }) {
                   <Button size="sm" disabled={saving === row.location_id} onClick={() => void save(row)}>Save</Button>
                 )}
               </div>
+              )}
             </li>
           );
         })}

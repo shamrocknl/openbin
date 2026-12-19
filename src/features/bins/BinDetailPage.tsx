@@ -171,7 +171,6 @@ export function BinDetailPage() {
             isAnalyzing={actions.isAnalyzing}
             isReanalysis={actions.isReanalysis}
             analyzePhotoCount={actions.photos.length}
-            otherLocations={actions.otherLocations}
             onClose={handleClose}
             onPrev={prevBinId ? () => navigate(`/bin/${prevBinId}`, { state: { ...backState } }) : null}
             onNext={nextBinId ? () => navigate(`/bin/${nextBinId}`, { state: { ...backState } }) : null}
@@ -268,7 +267,8 @@ export function BinDetailPage() {
         open={actions.moveOpen}
         onOpenChange={actions.setMoveOpen}
         binName={bin.name}
-        locations={actions.otherLocations}
+        locations={actions.allLocations}
+        currentLocationId={bin.location_id}
         homeName={bin.home_location_id ? bin.home_location_name : null}
         onConfirm={actions.handleMove}
       />

@@ -84,3 +84,9 @@ move makes the new place the home. Stock and minimums count at the bin's current
 Migration 0026 adds `bins.checked_out_to`, `checked_out_at`, `checked_out_by`, `checked_out_back_by` and
 `season_reminder` (all empty for existing bins). Update the same way as the Phase 3 update above and
 check `docker logs prod_openbin` for `0026_lend_and_reminders`.
+
+## Follow-up: test run fixes
+
+Migration 0027 adds `bin_items.owner_name` (empty for existing items): an owner without an account, such as a
+family member. Check `docker logs prod_openbin` for `0027_item_owner_name`. Stock and moving dates are shown as
+YYYY-MM-DD everywhere.
