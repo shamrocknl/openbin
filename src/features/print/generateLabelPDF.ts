@@ -229,20 +229,23 @@ function computeCenterOffset(contentW: number, leftBlockW: number, gap: number, 
 
 function drawLandscapeLabel(doc: JsPDF, p: DrawLabelParams, layout: LabelLayoutResult) {
   const isLeftAligned = p.labelOptions.textAlign === 'left';
-  const codeHeightIn = layout.codeUnderQr ? layout.qrCodeFontSizePt / 72 : 0;
 
   if (layout.mode === 'plain-qr' && p.qrDataUrl) {
-    const blockH = p.qrSize + codeHeightIn;
+    const blockH = layout.qrBlockHeightPt / 72;
     const textNaturalW = measureTextBlockWidth(doc, p, layout, layout.codeUnderQr);
-    const offsetX = isLeftAligned ? 0 : computeCenterOffset(p.contentW, p.qrSize, p.gapIn, textNaturalW);
+    // No text beside the QR: centre the QR alone, without the gap that text would need
+    const gapIn = layout.hasSideText ? p.gapIn : 0;
+    const offsetX = isLeftAligned ? 0 : computeCenterOffset(p.contentW, p.qrSize, gapIn, textNaturalW);
     const baseX = p.contentX + offsetX;
     const blockY = p.contentY + (p.contentH - blockH) / 2;
 
     drawQrBlock(doc, p, layout, baseX, blockY);
 
-    const textX = baseX + p.qrSize + p.gapIn;
-    const textW = Math.min(textNaturalW, p.contentW - p.qrSize - p.gapIn);
-    drawTextColumn(doc, p, layout, textX, textW, false, undefined, layout.codeUnderQr);
+    if (layout.hasSideText) {
+      const textX = baseX + p.qrSize + p.gapIn;
+      const textW = Math.min(textNaturalW, p.contentW - p.qrSize - p.gapIn);
+      drawTextColumn(doc, p, layout, textX, textW, false, undefined, layout.codeUnderQr);
+    }
   } else {
     let leftBlockW = 0;
     if (p.hasIcon && !p.labelOptions.showQrCode) {
@@ -276,6 +279,7 @@ function drawPortraitLabel(doc: JsPDF, p: DrawLabelParams, layout: LabelLayoutRe
 
   if (layout.mode === 'plain-qr' && p.qrDataUrl) {
     const qrX = isLeftAligned ? p.contentX : p.contentX + (p.contentW - p.qrSize) / 2;
+    if (!layout.hasSideText) currentY += Math.max(0, (p.contentH - layout.extraBottomPadPt / 72 - layout.qrBlockHeightPt / 72) / 2);
 
     drawQrBlock(doc, p, layout, qrX, currentY);
     currentY += p.qrSize;

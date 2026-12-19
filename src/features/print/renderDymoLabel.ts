@@ -214,17 +214,18 @@ function drawTextColumn(d: Draw, x: number, w: number, centered: boolean, startY
 
 function drawLandscape(d: Draw, box: Box) {
   const { layout } = d;
-  const codeH = layout.codeUnderQr ? layout.qrCodeFontSizePt / 72 : 0;
-
   if (layout.mode === 'plain-qr' && d.qrImage) {
-    const blockH = d.qrSize + codeH;
+    const blockH = layout.qrBlockHeightPt / 72;
     const natural = measureTextBlock(d, layout.codeUnderQr);
-    const offset = d.leftAligned ? 0 : centerOffset(box.w, d.qrSize, d.gap, natural);
+    // No text beside the QR: centre the QR alone, without the gap that text would need
+    const offset = d.leftAligned ? 0 : centerOffset(box.w, d.qrSize, layout.hasSideText ? d.gap : 0, natural);
     const baseX = box.x + offset;
     drawQrBlock(d, baseX, box.y + (box.h - blockH) / 2);
-    const textX = baseX + d.qrSize + d.gap;
-    const textW = Math.min(natural, box.w - d.qrSize - d.gap);
-    drawTextColumn(d, textX, textW, false, undefined, box, layout.codeUnderQr);
+    if (layout.hasSideText) {
+      const textX = baseX + d.qrSize + d.gap;
+      const textW = Math.min(natural, box.w - d.qrSize - d.gap);
+      drawTextColumn(d, textX, textW, false, undefined, box, layout.codeUnderQr);
+    }
     return;
   }
 
@@ -247,6 +248,7 @@ function drawPortrait(d: Draw, box: Box) {
 
   if (layout.mode === 'plain-qr' && d.qrImage) {
     const qrX = d.leftAligned ? box.x : box.x + (box.w - d.qrSize) / 2;
+    if (!layout.hasSideText) y += Math.max(0, (box.h - layout.extraBottomPadPt / 72 - layout.qrBlockHeightPt / 72) / 2);
     drawQrBlock(d, qrX, y);
     y += d.qrSize;
     if (layout.codeUnderQr) y += layout.qrCodeFontSizePt / 72;
