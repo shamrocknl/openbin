@@ -71,7 +71,7 @@ export function LabelCell({ bin, qrDataUrl, format, labelDirection, showColorSwa
     const codeLabel = layout.codeUnderQr ? (
       <div
         className="label-code font-mono font-bold"
-        style={{ fontSize: qrCodeFontSize }}
+        style={{ fontSize: qrCodeFontSize, lineHeight: 1, height: '0.8em', overflow: 'visible' }}
       >
         {bin.short_code}
       </div>
@@ -96,8 +96,9 @@ export function LabelCell({ bin, qrDataUrl, format, labelDirection, showColorSwa
   const cellClass = cn(
     'label-cell flex overflow-hidden',
     textAlign === 'center' && 'justify-center',
-    layout.isPortrait ? 'flex-col' : 'flex-row items-center gap-[4pt]',
+    layout.isPortrait ? 'flex-col' : cn('flex-row items-center', layout.hasSideText && 'gap-[4pt]'),
     layout.isPortrait && (textAlign === 'center' ? 'items-center' : 'items-start'),
+    layout.isPortrait && !layout.hasSideText && layout.mode === 'plain-qr' && 'justify-center',
   );
 
   const showBleed = layout.useColoredCell && !!colorPreset;
@@ -130,8 +131,9 @@ export function LabelCell({ bin, qrDataUrl, format, labelDirection, showColorSwa
             {layout.headerText}
           </div>
         )}
-        <div className={cn(cellClass, 'flex-1 min-h-0')}>
+        <div className={cn(cellClass, 'flex-1 min-h-0')} style={layout.extraBottomPadPt > 0 ? { paddingBottom: `${layout.extraBottomPadPt.toFixed(1)}pt` } : undefined}>
           {qrSection}
+          {(layout.hasSideText || layout.mode !== 'plain-qr') && (
           <div className={cn('min-w-0 flex flex-col', layout.isPortrait && textAlign === 'center' ? 'items-center text-center w-full' : layout.isPortrait ? 'w-full' : '')}>
             {!layout.codeUnderQr && showBinCode && bin.short_code && (
               <div className="label-code font-mono font-bold" style={{ fontSize: codeFontSize }}>
@@ -147,6 +149,7 @@ export function LabelCell({ bin, qrDataUrl, format, labelDirection, showColorSwa
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
     </div>

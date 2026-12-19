@@ -1,6 +1,6 @@
 import type { LabelFormat } from './labelFormats';
 import { computeCodeFontSize, isVerticalLayout } from './labelFormats';
-import { MONO_CODE_WIDTH_EMS } from './pdfConstants';
+import { CODE_ROW_EMS, CODE_WIDTH_FRACTION, MIN_CLEAR_BELOW_CODE_PT, MONO_CODE_WIDTH_EMS } from './pdfConstants';
 import { parsePaddingPt, toPoints } from './pdfUnits';
 import type { LabelDirection } from './usePrintSettings';
 
@@ -65,6 +65,12 @@ export interface LabelLayoutResult {
   codeFontSizePt: number;
   /** Name font size in points */
   nameFontSizePt: number;
+  /** Whether text (name, or a code not under the QR) sits beside or below the QR block */
+  hasSideText: boolean;
+  /** Extra bottom padding (beyond the format's) that keeps 1.5 mm clear below a last-line code, in points */
+  extraBottomPadPt: number;
+  /** Height of the QR plus the code row under it, in points (the block that gets centred) */
+  qrBlockHeightPt: number;
   /** Header text (trimmed), '' when none */
   headerText: string;
   /** Header font size in points (0 when no header) */
@@ -108,7 +114,11 @@ export function computeLabelLayout(input: LabelLayoutInput): LabelLayoutResult {
   const cellWPt = toPoints(format.cellWidth);
   const headerFontSizePt = headerText ? Math.max(5, baseNameFontPt * 0.7) : 0;
   const headerHeightPt = headerText ? headerFontSizePt * 1.2 + 2 : 0;
-  const contentHeightPt = cellHPt - contentPadPt.top - contentPadPt.bottom - headerHeightPt;
+  // The code under the QR needs at least 1.5 mm clear space below it; in the landscape
+  // layout the block is centred, so the same space is kept above it.
+  const codeIsLast = codeUnderQr && !showBinName;
+  const bottomPadPt = codeIsLast ? Math.max(contentPadPt.bottom, MIN_CLEAR_BELOW_CODE_PT) : contentPadPt.bottom;
+  const contentHeightPt = cellHPt - contentPadPt.top - bottomPadPt - headerHeightPt;
   const contentWidthPt = cellWPt - contentPadPt.left - contentPadPt.right;
 
   // --- Dynamic QR sizing: grow QR to fill available space ---
@@ -116,7 +126,7 @@ export function computeLabelLayout(input: LabelLayoutInput): LabelLayoutResult {
   let qrSizePt = staticQrSizePt;
 
   if (mode === 'plain-qr') {
-    const codeRatio = codeUnderQr ? 1 / MONO_CODE_WIDTH_EMS : 0;
+    const codeRatio = codeUnderQr ? (CODE_ROW_EMS * CODE_WIDTH_FRACTION) / MONO_CODE_WIDTH_EMS : 0;
     let heightQr: number;
     let widthQr: number;
 
@@ -145,8 +155,12 @@ export function computeLabelLayout(input: LabelLayoutInput): LabelLayoutResult {
 
       widthQr = contentWidthPt;
     } else {
-      // Landscape: QR constrained by content height
-      heightQr = contentHeightPt / (1 + codeRatio);
+      // Landscape: QR constrained by content height. With the code under the QR the block is
+      // centred, so the vertical margin is the larger of the padding and 1.5 mm on both sides.
+      const roomPt = codeUnderQr
+        ? cellHPt - headerHeightPt - 2 * Math.max(contentPadPt.top, contentPadPt.bottom, MIN_CLEAR_BELOW_CODE_PT)
+        : contentHeightPt;
+      heightQr = roomPt / (1 + codeRatio);
 
       // Width: leave room for text column beside QR
       const hasText = (!codeUnderQr && showBinCode && hasCode) || showBinName;
@@ -167,7 +181,9 @@ export function computeLabelLayout(input: LabelLayoutInput): LabelLayoutResult {
   const nameFontSizePt = baseNameFontPt * Math.max(1, nameScale);
 
   // Derived values from (potentially enlarged) QR size
-  const qrCodeFontSizePt = qrSizePt / MONO_CODE_WIDTH_EMS;
+  const qrCodeFontSizePt = (qrSizePt * CODE_WIDTH_FRACTION) / MONO_CODE_WIDTH_EMS;
+  const hasSideText = (!codeUnderQr && showBinCode && hasCode) || showBinName;
+  const qrBlockHeightPt = mode === 'plain-qr' ? qrSizePt + (codeUnderQr ? CODE_ROW_EMS * qrCodeFontSizePt : 0) : 0;
 
   return {
     mode,
@@ -179,6 +195,9 @@ export function computeLabelLayout(input: LabelLayoutInput): LabelLayoutResult {
     qrSizePt,
     codeFontSizePt,
     nameFontSizePt,
+    hasSideText,
+    extraBottomPadPt: bottomPadPt - contentPadPt.bottom,
+    qrBlockHeightPt,
     headerText,
     headerFontSizePt,
     headerHeightPt,

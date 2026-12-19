@@ -132,9 +132,9 @@ describe('computeLabelLayout', () => {
   });
 
   describe('qrCodeFontSizePt', () => {
-    it('computes from QR size divided by MONO_CODE_WIDTH_EMS', () => {
+    it('spans 80% of the QR width (smaller than the QR, per label feedback)', () => {
       const result = computeLabelLayout(makeInput());
-      expect(result.qrCodeFontSizePt).toBeCloseTo(result.qrSizePt / MONO_CODE_WIDTH_EMS, 4);
+      expect(result.qrCodeFontSizePt).toBeCloseTo((result.qrSizePt * 0.8) / MONO_CODE_WIDTH_EMS, 4);
     });
   });
 
@@ -151,7 +151,7 @@ describe('computeLabelLayout', () => {
       const result = computeLabelLayout(makeInput({ format: avery5163 }));
       const staticQr = parseFloat(avery5163.qrSize) * 72;
       expect(result.qrSizePt).toBeGreaterThanOrEqual(staticQr);
-      expect(result.qrSizePt).toBeLessThan(staticQr * 1.1);
+      expect(result.qrSizePt).toBeLessThan(staticQr * 1.2);
     });
 
     it('uses at least the static qrSize as minimum', () => {
@@ -228,5 +228,30 @@ describe('computeLabelLayout header', () => {
     const used = withHeader.headerHeightPt + withHeader.qrSizePt + withHeader.qrCodeFontSizePt
       + withHeader.contentPadPt.top + withHeader.contentPadPt.bottom;
     expect(used).toBeLessThanOrEqual(cellH + 0.01);
+  });
+});
+
+describe('QR plus code block placement', () => {
+  const MIN_CLEAR_PT = (1.5 / 25.4) * 72;
+  const keys = ['avery-5163', 'avery-5164', 'avery-5444', 'avery-5126', 'avery-5160'];
+
+  for (const key of keys) {
+    it(`${key}: block fits with equal top and bottom margins of at least 1.5 mm`, () => {
+      // biome-ignore lint/style/noNonNullAssertion: test assertion
+      const format = LABEL_FORMATS.find((f) => f.key === key)!;
+      const layout = computeLabelLayout(makeInput({ format, showBinName: false, labelDirection: 'horizontal' }));
+      expect(layout.codeUnderQr).toBe(true);
+      expect(layout.hasSideText).toBe(false);
+      const cellH = parseFloat(format.cellHeight) * 72;
+      // Centred block: top margin equals bottom margin
+      const margin = (cellH - layout.qrBlockHeightPt) / 2;
+      expect(margin).toBeGreaterThanOrEqual(MIN_CLEAR_PT - 0.001);
+    });
+  }
+
+  it('reports no side text for QR + code only, so the QR is centred without a gap', () => {
+    const layout = computeLabelLayout(makeInput({ showBinName: false }));
+    expect(layout.hasSideText).toBe(false);
+    expect(computeLabelLayout(makeInput({ showBinName: true })).hasSideText).toBe(true);
   });
 });
