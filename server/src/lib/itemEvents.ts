@@ -1,6 +1,6 @@
 import { generateUuid, query } from '../db.js';
 
-export type ItemEventAction = 'added' | 'used' | 'restocked' | 'used_up' | 'removed' | 'moved' | 'edited';
+export type ItemEventAction = 'added' | 'used' | 'restocked' | 'used_up' | 'removed' | 'moved' | 'edited' | 'bin_moved';
 
 type QueryFn = <T = any>(sql: string, params?: unknown[]) => Promise<{ rows: T[] }>;
 

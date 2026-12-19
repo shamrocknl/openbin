@@ -98,19 +98,25 @@ export async function syncProductShopping(locationId: string, productId: string,
     `SELECT bi.bin_id ${STOCKED_ITEMS} ORDER BY bi.updated_at DESC LIMIT 1`,
     [productId, locationId],
   );
-  if (!target.rows[0]) return drop();
+  // No stock here at all (e.g. the bin that held it is away): the entry has no target bin and
+  // the buyer picks one when purchasing. Only products with a home bin here still count.
+  const targetBinId = target.rows[0]?.bin_id ?? null;
+  if (!targetBinId) {
+    const known = await q('SELECT 1 FROM bin_items bi JOIN bins b ON b.id = bi.bin_id WHERE bi.product_id = $1 AND b.home_location_id = $2 AND b.deleted_at IS NULL AND bi.deleted_at IS NULL', [productId, locationId]);
+    if (known.rows.length === 0) return drop();
+  }
 
   const product = await q<{ name: string }>('SELECT name FROM products WHERE id = $1', [productId]);
   const needed = min - stock;
   if (entryId) {
-    await q('UPDATE shopping_list_items SET amount_needed = $1, target_bin_id = $2, name = $3 WHERE id = $4', [needed, target.rows[0].bin_id, product.rows[0].name, entryId]);
+    await q('UPDATE shopping_list_items SET amount_needed = $1, target_bin_id = $2, name = $3 WHERE id = $4', [needed, targetBinId, product.rows[0].name, entryId]);
     return entryId;
   }
   const id = generateUuid();
   await q(
     `INSERT INTO shopping_list_items (id, location_id, name, origin_bin_id, product_id, amount_needed, target_bin_id, source, created_by, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, 'automatic', $8, $9)`,
-    [id, locationId, product.rows[0].name, target.rows[0].bin_id, productId, needed, target.rows[0].bin_id, userId, new Date().toISOString()],
+    [id, locationId, product.rows[0].name, targetBinId, productId, needed, targetBinId, userId, new Date().toISOString()],
   );
   return id;
 }

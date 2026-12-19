@@ -2,9 +2,9 @@ import { Router } from 'express';
 import { d, query, withTransaction } from '../../db.js';
 import { asyncHandler } from '../../lib/asyncHandler.js';
 import { getMemberRole, requireAdmin, requireMemberOrAbove, verifyAreaInLocation, verifyBinAccess, verifyLocationMembership } from '../../lib/binAccess.js';
-import { fetchBinById } from '../../lib/binQueries.js';
+import { type MoveResult, moveBin } from '../../lib/binMove.js';
+import { BIN_SELECT_COLS, fetchBinById } from '../../lib/binQueries.js';
 import { insertBinWithItems } from '../../lib/binUpdateHelpers.js';
-import { remapCustomFieldsForMove } from '../../lib/customFieldHelpers.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../lib/httpErrors.js';
 import { assertLocationWritable } from '../../lib/planGate.js';
 import { logRouteActivity } from '../../lib/routeHelpers.js';
@@ -66,63 +66,58 @@ router.post('/bulk-create', asyncHandler(async (req, res) => {
   res.status(201).json({ results: bins, count: bins.length });
 }));
 
-// POST /api/bins/:id/move — move bin to a different location (admin only)
+// POST /api/bins/:id/move — move a bin. Body: { locationId, areaId?, mode?, backBy? }
+// mode: 'permanent' (default, new home), 'temporary' (remembers home, optional backBy date),
+// 'home' (return to the remembered home; locationId not needed).
 router.post('/:id/move', asyncHandler(async (req, res) => {
-  const { id } = req.params;
-  const { locationId: targetLocationId } = req.body;
-
-  if (!targetLocationId) {
-    throw new ValidationError('locationId is required');
-  }
-
-  const access = await verifyBinAccess(id, req.user!.id);
-  if (!access) {
-    throw new NotFoundError('Bin not found');
-  }
-
-  await requireAdmin(access.locationId, req.user!.id, 'move bins');
-
-  if (access.locationId === targetLocationId) {
-    throw new ValidationError('Bin is already in this location');
-  }
-
-  if (!await verifyLocationMembership(targetLocationId, req.user!.id)) {
-    throw new ForbiddenError('Not a member of target location');
-  }
-
-  const [sourceLocResult, targetLocResult] = await Promise.all([
-    query<{ name: string }>('SELECT name FROM locations WHERE id = $1', [access.locationId]),
-    query<{ name: string }>('SELECT name FROM locations WHERE id = $1', [targetLocationId]),
-  ]);
-  const sourceName = sourceLocResult.rows[0]?.name ?? '';
-  const targetName = targetLocResult.rows[0]?.name ?? '';
-
-  // Check if user is admin on target — non-admins must not auto-create custom field definitions
-  const targetRole = await getMemberRole(targetLocationId, req.user!.id);
-  const skipFieldCreation = targetRole !== 'admin';
-
-  // Move bin: update location, clear area, remap custom fields (all in one transaction)
-  await withTransaction(async (tx) => {
-    await tx(
-      `UPDATE bins SET location_id = $1, area_id = NULL, updated_at = ${d.now()} WHERE id = $2`,
-      [targetLocationId, id],
-    );
-    await remapCustomFieldsForMove(id, access.locationId, targetLocationId, skipFieldCreation, tx);
-  });
-
-  // Re-fetch updated bin
-  const bin = (await fetchBinById(id))!;
-
-  const changes = { location: { old: sourceName, new: targetName } };
-
-  // Log in source location
-  logRouteActivity(req, { entityType: 'bin', locationId: access.locationId, action: 'move_out', entityId: id, entityName: bin.name, changes });
-
-  // Log in target location
-  logRouteActivity(req, { entityType: 'bin', locationId: targetLocationId, action: 'move_in', entityId: id, entityName: bin.name, changes });
-
-  res.json(bin);
+  const result = await moveBin(req.params.id, req.user!.id, req.body ?? {});
+  logMoveActivity(req, req.params.id, result);
+  res.json(result.bin);
 }));
+
+// POST /api/bins/bulk-move — move up to 25 bins in one go. Body: { ids, locationId?, areaId?, mode?, backBy? }
+router.post('/bulk-move', asyncHandler(async (req, res) => {
+  const ids = req.body?.ids;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.some((i) => typeof i !== 'string')) {
+    throw new ValidationError('ids must be a non-empty array');
+  }
+  if (ids.length > BULK_CREATE_MAX) throw new ValidationError(`You can move at most ${BULK_CREATE_MAX} bins at once`);
+  const moved: unknown[] = [];
+  const failed: Array<{ id: string; message: string }> = [];
+  for (const id of ids) {
+    try {
+      const result = await moveBin(id, req.user!.id, req.body);
+      logMoveActivity(req, id, result);
+      moved.push(result.bin);
+    } catch (err) {
+      failed.push({ id, message: (err as Error).message });
+    }
+  }
+  res.json({ results: moved, count: moved.length, failed });
+}));
+
+// GET /api/bins/away?location_id= — bins that belong here but are elsewhere, and visitors from other locations
+router.get('/away', asyncHandler(async (req, res) => {
+  const locationId = String(req.query.location_id ?? '');
+  if (!locationId) throw new ValidationError('location_id is required');
+  if (!await verifyLocationMembership(locationId, req.user!.id)) throw new ForbiddenError('Not a member of this location');
+  const rows = await query(
+    `SELECT ${BIN_SELECT_COLS()} FROM bins b LEFT JOIN areas a ON a.id = b.area_id
+     WHERE b.deleted_at IS NULL AND b.home_location_id IS NOT NULL
+       AND (b.home_location_id = $1 OR b.location_id = $1)
+       AND (b.location_id IN (SELECT location_id FROM location_members WHERE user_id = $2))
+     ORDER BY b.back_by_date IS NULL, b.back_by_date, b.name`,
+    [locationId, req.user!.id],
+  );
+  const results = rows.rows.map((b: any) => ({ ...b, direction: b.home_location_id === locationId ? 'away' : 'visiting' }));
+  res.json({ results, count: results.length });
+}));
+
+function logMoveActivity(req: any, id: string, r: MoveResult) {
+  const changes = { location: { old: r.fromName, new: r.toName } };
+  logRouteActivity(req, { entityType: 'bin', locationId: r.fromLocationId, action: 'move_out', entityId: id, entityName: r.bin.name, changes });
+  logRouteActivity(req, { entityType: 'bin', locationId: r.toLocationId, action: 'move_in', entityId: id, entityName: r.bin.name, changes });
+}
 
 // POST /api/bins/:id/duplicate — duplicate a bin
 router.post('/:id/duplicate', asyncHandler(async (req, res) => {

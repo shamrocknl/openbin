@@ -137,7 +137,7 @@ export interface ItemEvent {
   bin_id: string;
   item_id: string | null;
   item_name: string;
-  action: 'added' | 'used' | 'restocked' | 'used_up' | 'removed' | 'moved' | 'edited';
+  action: 'added' | 'used' | 'restocked' | 'used_up' | 'removed' | 'moved' | 'edited' | 'bin_moved';
   quantity_delta: number | null;
   quantity_after: number | null;
   detail: string | null;
@@ -187,6 +187,13 @@ export interface Bin {
   status?: BinStatus;
   /** Earliest expiry date (YYYY-MM-DD) among in-stock perishable items. */
   earliest_expiry?: string | null;
+  /** Set only while the bin is away from its home location. */
+  home_location_id?: string | null;
+  home_location_name?: string | null;
+  home_area_id?: string | null;
+  home_area_name?: string | null;
+  /** YYYY-MM-DD, optional, only while away. */
+  back_by_date?: string | null;
   type_id?: string | null;
   type_name?: string | null;
   type_icon?: string | null;
