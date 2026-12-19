@@ -78,3 +78,9 @@ sudo docker logs prod_openbin | grep -i migration
 How moving works: `bins.location_id` / `area_id` are always where the bin is now. A *temporary*
 move remembers the home in `home_location_id` (and area) until the bin goes home; a *permanent*
 move makes the new place the home. Stock and minimums count at the bin's current location.
+
+## Follow-up: search, lending and season reminders
+
+Migration 0026 adds `bins.checked_out_to`, `checked_out_at`, `checked_out_by`, `checked_out_back_by` and
+`season_reminder` (all empty for existing bins). Update the same way as the Phase 3 update above and
+check `docker logs prod_openbin` for `0026_lend_and_reminders`.

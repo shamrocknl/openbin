@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { ArrowRightLeft, ChevronLeft, ChevronRight, Copy, Loader2, Lock, MoreHorizontal, Package, PackageX, Palette, Pin, Printer, Share2, Sparkles, Trash2, Wand2, X } from 'lucide-react';
+import { ArrowRightLeft, ChevronLeft, ChevronRight, Copy, Loader2, Lock, MoreHorizontal, Package, PackageX, Palette, Pin, Printer, Share2, Sparkles, Trash2, UserRound, Wand2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -34,6 +34,8 @@ interface BinDetailToolbarProps {
   onPrint: () => void;
   onDuplicate: () => void;
   onMove: () => void;
+  /** Check out to a person, or take the bin back when it is lent out */
+  onLend?: () => void;
   onDelete: () => void;
   onShare?: () => void;
   showShareButton: boolean;
@@ -67,6 +69,7 @@ export function BinDetailToolbar({
   onPrint,
   onDuplicate,
   onMove,
+  onLend,
   onDelete,
   onShare,
   showShareButton,
@@ -281,6 +284,12 @@ export function BinDetailToolbar({
                 <button type="button" role="menuitem" className={menuItemBase} onClick={() => handleItem(onMove)}>
                   <ArrowRightLeft className="h-4 w-4 text-[var(--text-tertiary)]" />
                   Move
+                </button>
+              )}
+              {canEdit && onLend && (
+                <button type="button" role="menuitem" className={menuItemBase} onClick={() => handleItem(onLend)}>
+                  <UserRound className="h-4 w-4 text-[var(--text-tertiary)]" />
+                  {bin.checked_out_to ? 'Returned by person' : 'Check out to a person'}
                 </button>
               )}
               {showShareButton && onShare && (

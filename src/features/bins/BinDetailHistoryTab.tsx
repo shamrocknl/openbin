@@ -22,6 +22,10 @@ export function describeItemEvent(e: Pick<ItemEvent, 'action' | 'item_name' | 'q
       return `${e.item_name}: used up`;
     case 'removed':
       return `${e.item_name}: removed`;
+    case 'bin_lent':
+      return `Lent out ${e.detail ?? ''}`.trim();
+    case 'bin_returned':
+      return `Returned ${e.detail ?? ''}`.trim();
     case 'bin_moved':
       return `Bin moved: ${e.detail ?? ''}`.trim();
     case 'moved':

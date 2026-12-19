@@ -44,6 +44,7 @@ export function TripPage() {
   const [trip, setTrip] = useState<TripData | null>(null);
   const [destBin, setDestBin] = useState('');
   const [done, setDone] = useState<Set<string>>(new Set());
+  const [filter, setFilter] = useState('');
   const name = locations.find((l) => l.id === locationId)?.name ?? 'this location';
 
   useEffect(() => {
@@ -54,9 +55,10 @@ export function TripPage() {
 
   const ownedByPerson = useMemo(() => {
     const groups = new Map<string, TripData['owned']>();
-    for (const i of trip?.owned ?? []) groups.set(i.owner_name, [...(groups.get(i.owner_name) ?? []), i]);
+    const f = filter.trim().toLowerCase();
+    for (const i of (trip?.owned ?? []).filter((o) => !f || [o.name, o.size ?? '', ...o.tags].some((t) => t.toLowerCase().includes(f)))) groups.set(i.owner_name, [...(groups.get(i.owner_name) ?? []), i]);
     return [...groups.entries()];
-  }, [trip]);
+  }, [trip, filter]);
 
   async function tick(itemId: string, fromBinId: string, label: string) {
     if (!destBin) {
@@ -114,6 +116,15 @@ export function TripPage() {
           </section>
         )}
 
+        {(trip.owned.length > 0) && (
+          <input
+            aria-label="Filter clothes by season tag or size"
+            placeholder="Filter by season tag or size, e.g. winter or 152"
+            className="h-10 rounded-[var(--radius-sm)] border border-[var(--border-flat)] bg-[var(--bg-input)] px-3 text-[15px]"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        )}
         {ownedByPerson.map(([person, items]) => (
           <section key={person} aria-label={`Things of ${person}`} className="flex flex-col gap-2">
             <h2 className="text-[17px] font-semibold">{person}</h2>

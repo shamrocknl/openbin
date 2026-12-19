@@ -40,6 +40,15 @@ describe('TripPage', () => {
     expect(screen.getByText(/size 152/)).toBeInTheDocument();
   });
 
+  it('filters the clothes by season tag or size', async () => {
+    renderPage();
+    await screen.findByText('Sam');
+    fireEvent.change(screen.getByLabelText('Filter clothes by season tag or size'), { target: { value: 'summer' } });
+    expect(screen.queryByText('Sam')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Filter clothes by season tag or size'), { target: { value: '152' } });
+    expect(screen.getByText('Sam')).toBeInTheDocument();
+  });
+
   it('needs a destination bin before ticking, then moves the item there', async () => {
     renderPage();
     const packed = await screen.findByRole('button', { name: 'Packed it' });
