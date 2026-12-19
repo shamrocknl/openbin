@@ -221,6 +221,10 @@ export const config = Object.freeze({
   dymoPrinter: process.env.DYMO_PRINTER?.trim() || null,
   // Shifts the print area right in 8-dot steps if narrow labels print off-centre (0-83).
   dymoDotTab: clamp(parseInt(process.env.DYMO_DOT_TAB || '0', 10), 0, 83, 0),
+  // The LabelWriter starts printing a little after the label's leading edge, so the end of the
+  // artwork lands past the trailing edge. This many mm of blank rows are cut from the start of each
+  // label (never ink) to pull the artwork back onto the label. 0 turns it off (0-10 mm).
+  dymoFeedOffsetMm: clamp(parseFloat(process.env.DYMO_FEED_OFFSET_MM || '4.5'), 0, 10, 4.5),
 
   // Non-image file attachments on bins (on by default; set ATTACHMENTS_ENABLED=false to disable)
   attachmentsEnabled: parseBool(process.env.ATTACHMENTS_ENABLED, true),
