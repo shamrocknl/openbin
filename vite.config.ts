@@ -23,6 +23,10 @@ export default defineConfig({
         theme_color: '#000000',
         background_color: '#000000',
         display: 'standalone',
+        // Installed Android PWAs open links under this scope (e.g. printed QR labels at /b/<code>).
+        scope: '/',
+        id: '/',
+        handle_links: 'preferred',
         orientation: 'portrait',
         icons: [
           {
@@ -40,6 +44,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,ico,png,svg}'],
+        // A new worker takes over at once; the page reloads or prompts (see SWUpdateNotifier).
+        skipWaiting: true,
+        clientsClaim: true,
         cleanupOutdatedCaches: true,
         // Disable the default precache-based navigateFallback.
         // iOS aggressively evicts Cache Storage for PWAs after idle periods;
@@ -48,13 +55,18 @@ export default defineConfig({
         // first, falling back to cache only when offline.
         navigateFallback: undefined,
         runtimeCaching: [
+          // The API is never cached by the service worker.
+          {
+            urlPattern: ({ url }: { url: URL }) => url.pathname.startsWith('/api/'),
+            handler: 'NetworkOnly',
+          },
           {
             urlPattern: ({ request }: { request: Request }) =>
               request.mode === 'navigate',
             handler: 'NetworkFirst',
             options: {
               cacheName: 'pages',
-              networkTimeoutSeconds: 3,
+              networkTimeoutSeconds: 10,
             },
           },
         ],

@@ -11,6 +11,7 @@ import { AuthProvider } from '@/lib/auth';
 import { lazyWithRetry } from '@/lib/lazyWithRetry';
 import { NavigationGuardProvider } from '@/lib/navigationGuard';
 import { initQrConfig } from '@/lib/qrConfig';
+import { hasUnsavedWork, installStaleBundleRecovery } from '@/lib/swUpdate';
 import { PlanProvider } from '@/lib/usePlan';
 import { UserPreferencesProvider } from '@/lib/userPreferences';
 import { isSafeExternalUrl } from '@/lib/utils';
@@ -20,6 +21,9 @@ initQrConfig();
 
 const BinListPage = lazyWithRetry(() =>
   import('@/features/bins/BinListPage').then((m) => ({ default: m.BinListPage }))
+);
+const BinCodeRedirectPage = lazyWithRetry(() =>
+  import('@/features/bins/BinCodeRedirectPage').then((m) => ({ default: m.BinCodeRedirectPage }))
 );
 const BinDetailPage = lazyWithRetry(() =>
   import('@/features/bins/BinDetailPage').then((m) => ({ default: m.BinDetailPage }))
@@ -261,48 +265,56 @@ function RouteWithBoundary({ children }: { children: React.ReactNode }) {
   );
 }
 
-let controllerChangeReloaded = false;
+let controllerChangeHandled = false;
+
+const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 
 function SWUpdateNotifier() {
   const { showToast } = useToast();
 
   useEffect(() => {
-    if (!('serviceWorker' in navigator)) return;
+    const cleanupStale = installStaleBundleRecovery();
+    if (!('serviceWorker' in navigator)) return cleanupStale;
 
-    // When a new SW takes control (e.g. skipWaiting after autoUpdate),
-    // reload once so the page uses fresh assets matching the new cache.
-    // Skip if there's no existing controller — that means this is the
-    // first install, not an update, so no reload is needed.
-    const hadController = !!navigator.serviceWorker.controller;
+    // The worker uses skipWaiting + clientsClaim, so a new version takes
+    // control as soon as it installs. Skip when there was no controller:
+    // that is the first install, not an update.
+    let hasController = !!navigator.serviceWorker.controller;
     const onControllerChange = () => {
-      if (!hadController || controllerChangeReloaded) return;
-      controllerChangeReloaded = true;
-      window.location.reload();
+      if (!hasController) {
+        hasController = true;
+        return;
+      }
+      if (controllerChangeHandled) return;
+      controllerChangeHandled = true;
+      if (hasUnsavedWork()) {
+        showToast({
+          message: 'Update available. Reload when you are done editing.',
+          duration: 600000,
+          action: { label: 'Reload', onClick: () => window.location.reload() },
+        });
+      } else {
+        window.location.reload();
+      }
     };
     navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
 
-    navigator.serviceWorker.getRegistration().then((reg) => {
-      if (!reg) return;
-      reg.addEventListener('updatefound', () => {
-        const newWorker = reg.installing;
-        if (!newWorker) return;
-        newWorker.addEventListener('statechange', () => {
-          if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-            showToast({
-              message: 'New version available',
-              duration: 10000,
-              action: {
-                label: 'Refresh',
-                onClick: () => window.location.reload(),
-              },
-            });
-          }
-        });
-      });
-    });
+    // An open tab only checks for a new worker on navigation, so also check
+    // when the tab regains focus and every half hour.
+    const checkForUpdate = () => {
+      navigator.serviceWorker.getRegistration().then((reg) => reg?.update().catch(() => {}));
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = window.setInterval(checkForUpdate, UPDATE_CHECK_INTERVAL_MS);
 
     return () => {
+      cleanupStale();
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(timer);
     };
   }, [showToast]);
 
@@ -425,6 +437,7 @@ export default function App() {
                 <Route path="/" element={<RouteWithBoundary><DashboardPage /></RouteWithBoundary>} />
                 <Route path="/bins" element={<RouteWithBoundary><BinListPage /></RouteWithBoundary>} />
                 <Route path="/bin/:id" element={<RouteWithBoundary><BinDetailPage /></RouteWithBoundary>} />
+                <Route path="/b/:code" element={<RouteWithBoundary><BinCodeRedirectPage /></RouteWithBoundary>} />
                 <Route path="/scan" element={<ScanRedirect />} />
                 <Route path="/print" element={<RouteWithBoundary><PrintPage /></RouteWithBoundary>} />
                 <Route path="/settings" element={<RouteWithBoundary><SettingsLayout /></RouteWithBoundary>}>

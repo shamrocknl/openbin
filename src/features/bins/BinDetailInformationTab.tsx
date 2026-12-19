@@ -35,7 +35,7 @@ export function BinDetailInformationTab({ bin }: BinDetailInformationTabProps) {
 
   useEffect(() => {
     let cancelled = false;
-    generateQRDataURL(bin.id, QR_GEN_SIZE, { dark: QR_FG, light: cardBg }).then((url) => {
+    generateQRDataURL(bin, QR_GEN_SIZE, { dark: QR_FG, light: cardBg }).then((url) => {
       if (!cancelled) setQrUrl(url);
     });
     return () => {

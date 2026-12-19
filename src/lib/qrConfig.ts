@@ -6,6 +6,8 @@ export type RegistrationMode = 'open' | 'invite' | 'closed';
 interface QrConfig {
   qrPayloadMode: QrPayloadMode;
   baseUrl?: string;
+  /** PUBLIC_BASE_URL from the server; QR codes use it, else the page's own origin. */
+  publicBaseUrl?: string;
 }
 
 /** Public fields from GET /api/auth/status that other modules consume. */
@@ -92,10 +94,11 @@ async function _doInit(): Promise<void> {
     const res = await fetch('/api/auth/status');
     if (!res.ok) return;
     const data = await res.json();
+    const publicBaseUrl = typeof data.publicBaseUrl === 'string' ? data.publicBaseUrl : undefined;
     if (data.qrPayloadMode === 'url' && data.baseUrl) {
-      cached = { qrPayloadMode: 'url', baseUrl: data.baseUrl };
+      cached = { qrPayloadMode: 'url', baseUrl: data.baseUrl, publicBaseUrl };
     } else {
-      cached = { qrPayloadMode: 'app' };
+      cached = { qrPayloadMode: 'app', publicBaseUrl };
     }
     if (typeof data.selfHosted === 'boolean') {
       selfHostedCached = data.selfHosted;

@@ -65,7 +65,7 @@ function MiniPreview({ style }: { style: QrStyleOptions }) {
     async function render() {
       try {
         const { generateStyledQRDataURL } = await import('@/lib/styledQr');
-        const url = await generateStyledQRDataURL('DEMOBN', 280, style);
+        const url = await generateStyledQRDataURL({ id: 'DEMOBN', short_code: 'DEMOBN' }, 280, style);
         if (cancelled) return;
 
         if (dataUrl) {

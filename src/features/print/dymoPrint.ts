@@ -30,7 +30,7 @@ export async function renderDymoCanvases({ bins, format, labelOptions, qrStyle }
 
   let qrMap = new Map<string, string>();
   if (labelOptions.showQrCode) {
-    const ids = bins.map((b) => b.id);
+    const ids = bins.map((b) => ({ id: b.id, short_code: b.short_code }));
     if (isDefaultQrStyle(qrStyle)) {
       qrMap = await batchGenerateQRDataURLs(ids, qrPixels);
     } else {

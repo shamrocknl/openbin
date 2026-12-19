@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuth } from '@/lib/auth';
 import { AuthGuard } from '../AuthGuard';
@@ -41,6 +41,11 @@ function renderWithRouter() {
   );
 }
 
+function LoginProbe() {
+  const state = useLocation().state as { from?: string } | null;
+  return <div data-testid="login-from">{state?.from ?? 'none'}</div>;
+}
+
 describe('AuthGuard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -76,5 +81,18 @@ describe('AuthGuard', () => {
     } as ReturnType<typeof useAuth>);
     renderWithRouter();
     expect(document.querySelector('.animate-spin')).toBeNull();
+  });
+
+  it('remembers where a signed-out user was heading, so a /b/<code> link survives login', () => {
+    mockedUseAuth.mockReturnValue({ user: null, loading: false } as ReturnType<typeof useAuth>);
+    render(
+      <MemoryRouter initialEntries={['/b/ABC123']}>
+        <Routes>
+          <Route path="/b/:code" element={<AuthGuard><div>Protected</div></AuthGuard>} />
+          <Route path="/login" element={<LoginProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('login-from').textContent).toBe('/b/ABC123');
   });
 });

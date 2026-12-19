@@ -1,4 +1,4 @@
-import { batchGenerateQRDataURLs } from '@/lib/qr';
+import { batchGenerateQRDataURLs, type QrBinRef } from '@/lib/qr';
 import { batchGenerateStyledQRDataURLs } from '@/lib/styledQr';
 import { isDefaultQrStyle, type QrStyleOptions } from './usePrintSettings';
 
@@ -8,17 +8,17 @@ import { isDefaultQrStyle, type QrStyleOptions } from './usePrintSettings';
  * so the sheet still renders (without QRs) instead of getting stuck on "Generating…".
  */
 export async function generateItemSheetQrMap(
-  binIds: string[],
+  bins: QrBinRef[],
   sizePx: number,
   style: QrStyleOptions,
 ): Promise<Map<string, string>> {
-  if (binIds.length === 0) return new Map();
+  if (bins.length === 0) return new Map();
 
   try {
     if (isDefaultQrStyle(style)) {
-      return await batchGenerateQRDataURLs(binIds, sizePx);
+      return await batchGenerateQRDataURLs(bins, sizePx);
     }
-    return await batchGenerateStyledQRDataURLs(binIds, sizePx, style);
+    return await batchGenerateStyledQRDataURLs(bins, sizePx, style);
   } catch {
     return new Map();
   }

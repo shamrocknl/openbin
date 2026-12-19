@@ -98,7 +98,8 @@ All settings are optional. Set environment variables or create a `.env` file to 
 | `BACKUP_PATH` | Directory for backup files | `./data/backups` |
 | `BACKUP_WEBHOOK_URL` | Webhook URL for backup notifications | — |
 | **QR Code Payload** | | |
-| `QR_PAYLOAD_MODE` | QR encoding mode: `app` (openbin:// URI) or `url` (web URL) | `app` |
+| `PUBLIC_BASE_URL` | Public address used in QR codes and printed labels: `<PUBLIC_BASE_URL>/b/<code>` (e.g. `https://bins.example.com`). A normal HTTPS link, so any phone camera opens it. Unset: the address the app is opened from | — |
+| `QR_PAYLOAD_MODE` | Legacy, no longer changes QR codes (labels are always HTTPS links) | `app` |
 | `BASE_URL` | Full URL for `url` mode (e.g. `https://inventory.example.com`) | — |
 | **Rate Limiting** | | |
 | `AI_RATE_LIMIT` | Max AI requests per hour per user | `30` |

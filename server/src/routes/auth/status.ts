@@ -30,6 +30,9 @@ router.get('/status', async (_req, res) => {
     privacyVersion: config.selfHosted ? null : CURRENT_PRIVACY_VERSION,
     marketingOptInVisible: config.selfHosted ? false : config.marketingOptInVisible,
   };
+  if (config.publicBaseUrl) {
+    body.publicBaseUrl = config.publicBaseUrl;
+  }
   if (config.qrPayloadMode === 'url' && config.baseUrl) {
     body.baseUrl = config.baseUrl;
   }

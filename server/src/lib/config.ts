@@ -304,6 +304,22 @@ export const config = Object.freeze({
     if (mode === 'url') return 'url' as const;
     return 'app' as const;
   })(),
+  // Public origin used in QR codes and printed labels (<PUBLIC_BASE_URL>/b/<code>).
+  // Unset: the client falls back to the origin the app is opened from.
+  publicBaseUrl: (() => {
+    const raw = process.env.PUBLIC_BASE_URL;
+    if (!raw) return null;
+    const trimmed = raw.replace(/\/+$/, '');
+    if (!/^https?:\/\//.test(trimmed)) {
+      console.warn('PUBLIC_BASE_URL must start with http:// or https://, ignoring:', raw);
+      return null;
+    }
+    if (/[?#]/.test(trimmed)) {
+      console.warn('PUBLIC_BASE_URL must not contain query strings or fragments, ignoring:', raw);
+      return null;
+    }
+    return trimmed;
+  })(),
   baseUrl: (() => {
     const raw = process.env.BASE_URL;
     if (!raw) return null;

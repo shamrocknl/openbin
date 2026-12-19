@@ -42,12 +42,12 @@ export function LabelSheet({ bins, format, labelDirection, showColorSwatch, icon
     let cancelled = false;
     setLoading(true);
 
-    const binIds = bins.map((b) => b.id);
+    const binRefs = bins.map((b) => ({ id: b.id, short_code: b.short_code }));
     const colorMap = buildColorMap(bins, !!showColorSwatch);
 
     const generate = useStyled
-      ? import('@/lib/styledQr').then((mod) => mod.batchGenerateStyledQRDataURLs(binIds, qrPixelSize, qrStyle as QrStyleOptions, colorMap))
-      : batchGenerateQRDataURLs(binIds, qrPixelSize, undefined, colorMap);
+      ? import('@/lib/styledQr').then((mod) => mod.batchGenerateStyledQRDataURLs(binRefs, qrPixelSize, qrStyle as QrStyleOptions, colorMap))
+      : batchGenerateQRDataURLs(binRefs, qrPixelSize, undefined, colorMap);
 
     generate.then((result) => {
       if (!cancelled) {
