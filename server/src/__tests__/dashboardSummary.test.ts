@@ -231,3 +231,14 @@ describe('GET /api/dashboard/summary', () => {
     expect(s.shopping.find((r: any) => r.location_name === 'Zeeland')).toMatchObject({ count: 0, first_items: [] });
   });
 });
+
+describe('needs_organizing bin filter (dashboard banner)', () => {
+  it('lists the same bins the banner counts: with items and no area', async () => {
+    const { token, home, add } = await setup();
+    await createTestBin(app, token, home.id, { name: 'Empty' });
+    const full = await createTestBin(app, token, home.id, { name: 'Full' });
+    await add(full, { name: 'Thing' });
+    const res = await request(app).get(`/api/bins?location_id=${home.id}&needs_organizing=true`).set(auth(token));
+    expect(res.body.results.map((b: any) => b.name)).toEqual(['Full']);
+  });
+});
