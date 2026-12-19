@@ -341,12 +341,27 @@ export function createApp(opts?: { mountEeRoutes?: (app: express.Express) => voi
     app.use('/assets', express.static(path.join(STATIC_DIR, 'assets'), {
       maxAge: '1y',
       immutable: true,
+      fallthrough: false,
     }));
-    // Root files (index.html, manifest, SW) — always revalidate
-    app.use(express.static(STATIC_DIR));
+    // A missing asset after a deploy must be a real 404, not the SPA shell
+    // (which would arrive as HTML with a 200 and break the script load).
+    app.use('/assets', (err: { status?: number }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+      if (err?.status === 404) {
+        res.status(404).type('text/plain').set('Cache-Control', 'no-store').send('Not found');
+        return;
+      }
+      next(err);
+    });
+    // Root files (index.html, manifest, SW, registerSW.js, workbox) — always revalidate
+    app.use(express.static(STATIC_DIR, {
+      setHeaders(res) {
+        res.setHeader('Cache-Control', 'no-cache');
+      },
+    }));
 
     // SPA fallback — send index.html for any unmatched GET
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(STATIC_DIR, 'index.html'));
     });
   }
