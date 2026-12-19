@@ -13,9 +13,10 @@ import { addPhoto, getPhotoThumbUrl, usePhotos } from '@/features/photos/usePhot
 import { fetchProductStock, updateItemDetails } from '@/features/stock/itemActions';
 import { fieldsForKind } from '@/features/stock/itemKindFields';
 import { createCategory, useCategories, useUnits } from '@/features/stock/useStockLists';
+import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { getErrorMessage } from '@/lib/utils';
-import type { BinItem, ItemKind } from '@/types';
+import type { Bin, BinItem, ItemKind } from '@/types';
 import { ProductEverywhere } from './ProductEverywhere';
 
 const KIND_OPTIONS = [
@@ -25,6 +26,7 @@ const KIND_OPTIONS = [
 ];
 
 const NEW_CATEGORY = '__new__';
+const OTHER_OWNER = '__other_owner__';
 const NOTES_MAX = 2000;
 
 interface ItemDetailPanelProps {
@@ -42,6 +44,17 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
   const { units } = useUnits();
   const { members } = useLocationMembers(open ? activeLocationId : null);
   const { photos } = usePhotos(open ? binId : undefined);
+  // Stock and minimum belong to the location the bin is in, which can differ from the active one.
+  const [panelBin, setPanelBin] = useState<Pick<Bin, 'location_id' | 'items'> | null>(null);
+  useEffect(() => {
+    if (!open || !binId) return;
+    let cancelled = false;
+    Promise.resolve(apiFetch<Bin>(`/api/bins/${binId}`))
+      .then((b) => { if (!cancelled && b?.location_id) setPanelBin(b); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [open, binId]);
+  const binLocationId = panelBin?.location_id ?? activeLocationId;
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState('');
@@ -51,6 +64,9 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
   const [unitId, setUnitId] = useState<string | null>(null);
   const [size, setSize] = useState('');
   const [ownerId, setOwnerId] = useState<string | null>(null);
+  // Owner without an account (family member): a free-text name
+  const [ownerName, setOwnerName] = useState('');
+  const [otherOwner, setOtherOwner] = useState(false);
   const [notes, setNotes] = useState('');
   const [photoId, setPhotoId] = useState<string | null>(null);
   const [pickingPhoto, setPickingPhoto] = useState(false);
@@ -70,6 +86,8 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
       setUnitId(item.unit_id ?? null);
       setSize(item.size ?? '');
       setOwnerId(item.owner_user_id ?? null);
+      setOwnerName(item.owner_name ?? '');
+      setOtherOwner(!!item.owner_name);
       setNotes(item.notes ?? '');
       setPhotoId(item.photo_id ?? null);
       setExpiry(item.expiry_date ?? '');
@@ -86,13 +104,13 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
   // Total stock of this product at the location, to put the minimum in context.
   const productId = item?.product_id ?? null;
   useEffect(() => {
-    if (!open || !productId || !activeLocationId) return;
+    if (!open || !productId || !binLocationId) return;
     let cancelled = false;
-    fetchProductStock(productId, activeLocationId)
+    fetchProductStock(productId, binLocationId)
       .then((r) => { if (!cancelled) setStockNow(r.total); })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [open, productId, activeLocationId]);
+  }, [open, productId, binLocationId]);
 
   function changeKind(next: ItemKind) {
     setKind(next);
@@ -139,7 +157,8 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
         categoryId,
         unitId,
         size: size.trim() || null,
-        ownerUserId: ownerId,
+        ownerUserId: otherOwner ? null : ownerId,
+        ownerName: otherOwner ? ownerName.trim() || null : null,
         notes,
         photoId,
         expiryDate: fields.expiry ? (expiry || null) : undefined,
@@ -165,7 +184,10 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
   const ownerOptions = [
     { value: null as string | null, label: 'Nobody' },
     ...members.map((m) => ({ value: m.user_id as string | null, label: m.display_name || m.email || m.user_id })),
+    { value: OTHER_OWNER as string | null, label: 'Someone without an account…' },
   ];
+  // Names already used in this bin, offered as quick picks
+  const knownOwnerNames = [...new Set((panelBin?.items ?? []).map((i) => i.owner_name).filter((n): n is string => !!n))];
   const stepBtn = 'flex items-center justify-center size-10 rounded-full border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-active)] disabled:opacity-30 transition-colors';
 
   return (
@@ -285,7 +307,7 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
               <Input id="item-min" inputMode="numeric" className="w-28" value={minStock} onChange={(e) => setMinStock(e.target.value.replace(/[^0-9]/g, ''))} />
             </FormField>
           )}
-          {fields.minimumStock && productId && <ProductEverywhere productId={productId} />}
+          {fields.minimumStock && productId && <ProductEverywhere productId={productId} currentLocationId={binLocationId} currentMinimum={minStock} />}
           {!fields.expiry && expiry && (
             <p role="alert" className="rounded-[var(--radius-sm)] bg-[var(--bg-input)] px-3 py-2 text-[13px] text-amber-600 dark:text-amber-400">
               Saving as {kind} removes the expiry date ({expiry}). Switch back to Perishable to keep it.
@@ -302,7 +324,38 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
               <Input id="item-size" value={size} maxLength={40} onChange={(e) => setSize(e.target.value)} />
             </FormField>
             <FormField label="Owner" htmlFor="item-owner" className="flex-1">
-              <Select id="item-owner" ariaLabel="Owner" value={ownerId} options={ownerOptions} onChange={setOwnerId} />
+              <Select
+                id="item-owner"
+                ariaLabel="Owner"
+                value={otherOwner ? OTHER_OWNER : ownerId}
+                options={ownerOptions}
+                onChange={(v) => {
+                  if (v === OTHER_OWNER) {
+                    setOtherOwner(true);
+                    setOwnerId(null);
+                  } else {
+                    setOtherOwner(false);
+                    setOwnerName('');
+                    setOwnerId(v);
+                  }
+                }}
+              />
+              {otherOwner && (
+                <>
+                  <Input
+                    aria-label="Owner name"
+                    className="mt-2"
+                    placeholder="Name, e.g. Emma"
+                    maxLength={60}
+                    list="item-owner-names"
+                    value={ownerName}
+                    onChange={(e) => setOwnerName(e.target.value)}
+                  />
+                  <datalist id="item-owner-names">
+                    {knownOwnerNames.map((n) => <option key={n} value={n} />)}
+                  </datalist>
+                </>
+              )}
             </FormField>
           </div>
 

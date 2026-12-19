@@ -19,6 +19,8 @@ export interface ItemInput {
   unitId?: string | null;
   size?: string | null;
   ownerUserId?: string | null;
+  /** An owner without an account (free text); setting it clears ownerUserId and the other way round. */
+  ownerName?: string | null;
   notes?: string;
   photoId?: string | null;
   /** YYYY-MM-DD; null clears it. */
@@ -93,6 +95,16 @@ export function parseItemInput(raw: unknown): ItemInput | null {
   if (unitId !== undefined) input.unitId = unitId;
   const owner = optionalId(pick(o, 'ownerUserId', 'owner_user_id'), 'ownerUserId');
   if (owner !== undefined) input.ownerUserId = owner;
+  const ownerNameRaw = pick(o, 'ownerName', 'owner_name');
+  if (ownerNameRaw !== undefined) {
+    if (ownerNameRaw !== null && typeof ownerNameRaw !== 'string') throw new ValidationError('ownerName must be text');
+    const ownerName = typeof ownerNameRaw === 'string' ? ownerNameRaw.trim() : '';
+    if (ownerName.length > 60) throw new ValidationError('ownerName must be 60 characters or fewer');
+    input.ownerName = ownerName || null;
+  }
+  // One owner at a time: naming a person clears the account owner, picking an account clears the name.
+  if (input.ownerName) input.ownerUserId = null;
+  else if (input.ownerUserId) input.ownerName = null;
   if (o.size !== undefined) {
     if (o.size !== null && typeof o.size !== 'string') throw new ValidationError('size must be text');
     const size = typeof o.size === 'string' ? o.size.trim() : '';

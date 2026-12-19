@@ -41,6 +41,7 @@ interface ItemRow {
   status: string;
   size: string | null;
   owner_user_id: string | null;
+  owner_name?: string | null;
   notes?: string | null;
   photo_id?: string | null;
   product_id?: string | null;
@@ -48,7 +49,7 @@ interface ItemRow {
   bring_to_location_id?: string | null;
 }
 
-const ITEM_COLUMNS = 'id, name, quantity, kind, category_id, unit_id, status, size, owner_user_id, notes, photo_id, product_id, expiry_date, bring_to_location_id';
+const ITEM_COLUMNS = 'id, name, quantity, kind, category_id, unit_id, status, size, owner_user_id, owner_name, notes, photo_id, product_id, expiry_date, bring_to_location_id';
 
 async function getItem(binId: string, itemId: string): Promise<ItemRow> {
   const r = await query<ItemRow>(
@@ -70,6 +71,7 @@ function itemResponse(row: ItemRow, quantity = row.quantity) {
     status: row.status,
     size: row.size,
     owner_user_id: row.owner_user_id,
+    owner_name: row.owner_name ?? null,
     notes: row.notes ?? '',
     photo_id: row.photo_id ?? null,
     product_id: row.product_id ?? null,
@@ -143,7 +145,7 @@ router.post('/:id/items', asyncHandler(async (req, res) => {
       await recordItemEvent({ binId: id, itemId, itemName: input.name, action: 'added', quantityDelta: quantity, quantityAfter: quantity, userId: req.user!.id }, tx);
       newItems.push({
         id: itemId, name: input.name, quantity, kind, category_id: input.categoryId ?? null, unit_id: input.unitId ?? null,
-        status: statusForQuantity(quantity), size: input.size ?? null, owner_user_id: input.ownerUserId ?? null, notes: '', photo_id: null, product_id: null, expiry_date: kind === 'perishable' ? (input.expiryDate ?? null) : null, bring_to_location_id: null,
+        status: statusForQuantity(quantity), size: input.size ?? null, owner_user_id: input.ownerUserId ?? null, owner_name: null, notes: '', photo_id: null, product_id: null, expiry_date: kind === 'perishable' ? (input.expiryDate ?? null) : null, bring_to_location_id: null,
       });
     }
   });
@@ -259,6 +261,7 @@ router.put('/:id/items/:itemId', asyncHandler(async (req, res) => {
     unit_id: input.unitId === undefined ? current.unit_id : input.unitId,
     size: input.size === undefined ? current.size : input.size,
     owner_user_id: input.ownerUserId === undefined ? current.owner_user_id : input.ownerUserId,
+    owner_name: input.ownerName === undefined ? (current.owner_name ?? null) : input.ownerName,
     notes: input.notes === undefined ? (current.notes ?? '') : input.notes,
     photo_id: input.photoId === undefined ? (current.photo_id ?? null) : input.photoId,
     // Only perishable items have an expiry date.
@@ -284,8 +287,8 @@ router.put('/:id/items/:itemId', asyncHandler(async (req, res) => {
   }
 
   await query(
-    `UPDATE bin_items SET name = $1, quantity = $2, status = $3, kind = $4, category_id = $5, unit_id = $6, size = $7, owner_user_id = $8, notes = $9, photo_id = $10, expiry_date = $11, product_id = $12, updated_at = ${d.now()} WHERE id = $13 AND bin_id = $14`,
-    [input.name, newQuantity, statusForQuantity(newQuantity), next.kind, next.category_id, next.unit_id, next.size, next.owner_user_id, next.notes, next.photo_id, next.expiry_date, next.product_id, itemId, id],
+    `UPDATE bin_items SET name = $1, quantity = $2, status = $3, kind = $4, category_id = $5, unit_id = $6, size = $7, owner_user_id = $8, notes = $9, photo_id = $10, expiry_date = $11, product_id = $12, owner_name = $15, updated_at = ${d.now()} WHERE id = $13 AND bin_id = $14`,
+    [input.name, newQuantity, statusForQuantity(newQuantity), next.kind, next.category_id, next.unit_id, next.size, next.owner_user_id, next.notes, next.photo_id, next.expiry_date, next.product_id, itemId, id, next.owner_name],
   );
   await touchBin(id);
 
@@ -305,7 +308,7 @@ router.put('/:id/items/:itemId', asyncHandler(async (req, res) => {
     changes.items_quantity = { old: { name: input.name, qty: oldQuantity }, new: { name: input.name, qty: newQuantity } };
   }
   const otherChanged = current.kind !== next.kind || current.category_id !== next.category_id || current.unit_id !== next.unit_id
-    || current.size !== next.size || current.owner_user_id !== next.owner_user_id
+    || current.size !== next.size || current.owner_user_id !== next.owner_user_id || (current.owner_name ?? null) !== next.owner_name
     || (current.notes ?? '') !== next.notes || (current.photo_id ?? null) !== next.photo_id
     || (current.expiry_date ?? null) !== next.expiry_date;
   if (otherChanged) {

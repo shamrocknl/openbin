@@ -24,6 +24,7 @@ import { shoppingListStock } from './0023_shopping_list_stock.js';
 import { binHome } from './0024_bin_home.js';
 import { itemBring } from './0025_item_bring.js';
 import { lendAndReminders } from './0026_lend_and_reminders.js';
+import { itemOwnerName } from './0027_item_owner_name.js';
 import type { Migration } from './types.js';
 
 /**
@@ -57,4 +58,5 @@ export const migrations: Migration[] = [
   binHome,
   itemBring,
   lendAndReminders,
+  itemOwnerName,
 ];

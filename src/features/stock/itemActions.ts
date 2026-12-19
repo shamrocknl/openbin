@@ -59,6 +59,7 @@ export interface ItemDetailsInput {
   unitId?: string | null;
   size?: string | null;
   ownerUserId?: string | null;
+  ownerName?: string | null;
   notes?: string;
   photoId?: string | null;
   expiryDate?: string | null;

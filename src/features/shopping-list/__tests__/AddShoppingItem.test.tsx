@@ -21,14 +21,16 @@ describe('AddShoppingItem', () => {
     fireEvent.change(screen.getByPlaceholderText('Add an item…'), { target: { value: 'TEST-J' } });
     const option = await screen.findByRole('option', { name: /TEST-Jam/ });
     expect(option.textContent).toContain('Pantry-Home');
+    // Picking a suggestion adds the linked entry at once (no second click on Add)
     fireEvent.click(option);
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() =>
       expect(apiFetch).toHaveBeenCalledWith('/api/locations/l1/shopping-list', {
         method: 'POST',
         body: { name: 'TEST-Jam', originBinId: 'b1', productId: 'p1' },
       }),
     );
+    // The field is empty again, so text typed next does not get appended to the old name
+    expect(screen.getByPlaceholderText('Add an item…')).toHaveValue('');
   });
 
   it('still adds free text when nothing is chosen', async () => {

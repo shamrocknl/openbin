@@ -81,6 +81,7 @@ interface ExistingItemRow {
   unit_id: string | null;
   size: string | null;
   owner_user_id: string | null;
+  owner_name: string | null;
 }
 
 /**
@@ -98,7 +99,7 @@ export async function replaceBinItems(binId: string, newItems: unknown[]): Promi
   await assertItemRefsExist(inputs.map((i) => i.input));
 
   const existing = await query<ExistingItemRow>(
-    'SELECT id, name, quantity, kind, category_id, unit_id, size, owner_user_id FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL ORDER BY position',
+    'SELECT id, name, quantity, kind, category_id, unit_id, size, owner_user_id, owner_name FROM bin_items WHERE bin_id = $1 AND deleted_at IS NULL ORDER BY position',
     [binId],
   );
   const oldItemNames = existing.rows.map((r) => r.name);
@@ -118,7 +119,7 @@ export async function replaceBinItems(binId: string, newItems: unknown[]): Promi
         unused.delete(match.id);
         const quantity = input.quantity ?? match.quantity ?? 1;
         await tx(
-          `UPDATE bin_items SET product_id = CASE WHEN LOWER(TRIM(name)) = LOWER(TRIM($1)) THEN product_id ELSE NULL END, name = $1, quantity = $2, status = $3, kind = $4, category_id = $5, unit_id = $6, size = $7, owner_user_id = $8, position = $9, updated_at = ${d.now()} WHERE id = $10`,
+          `UPDATE bin_items SET product_id = CASE WHEN LOWER(TRIM(name)) = LOWER(TRIM($1)) THEN product_id ELSE NULL END, name = $1, quantity = $2, status = $3, kind = $4, category_id = $5, unit_id = $6, size = $7, owner_user_id = $8, owner_name = $11, position = $9, updated_at = ${d.now()} WHERE id = $10`,
           [
             input.name,
             quantity,
@@ -130,6 +131,7 @@ export async function replaceBinItems(binId: string, newItems: unknown[]): Promi
             input.ownerUserId === undefined ? match.owner_user_id : input.ownerUserId,
             position,
             match.id,
+            input.ownerName === undefined ? match.owner_name : input.ownerName,
           ],
         );
       } else {
