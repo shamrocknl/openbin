@@ -23,7 +23,7 @@ interface BinDetailRailProps {
   canChangeCode: boolean;
   onChangeCode: () => void;
   allTags: string[];
-  activeLocationId: string | undefined;
+  activeLocationId?: string | undefined;
 }
 
 const META_FIELD = 'flex flex-col gap-1';
@@ -41,7 +41,6 @@ export function BinDetailRail({
   canChangeCode,
   onChangeCode,
   allTags,
-  activeLocationId,
 }: BinDetailRailProps) {
   const navigate = useNavigate();
   const getTagStyle = useTagStyle();
