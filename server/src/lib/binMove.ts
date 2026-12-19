@@ -74,7 +74,8 @@ export async function moveBin(binId: string, userId: string, req: MoveRequest): 
       // Already away: keep the original home. Moving back to it ends the trip.
       homeLocationId = current.home_location_id ?? current.location_id;
       homeAreaId = current.home_location_id ? current.home_area_id : current.area_id;
-      if (targetLocationId === homeLocationId) {
+      // Back where it belongs (same location and area): the trip is over.
+      if (targetLocationId === homeLocationId && (targetAreaId ?? null) === (homeAreaId ?? null)) {
         homeLocationId = null;
         homeAreaId = null;
         backBy = null;
