@@ -14,6 +14,7 @@ import { useTerminology } from '@/lib/terminology';
 import { useDictation } from '@/lib/useDictation';
 import { usePermissions } from '@/lib/usePermissions';
 import type { AiSuggestions, Bin } from '@/types';
+import type { MoveChoice } from './MoveFields';
 import { addBin, addItemsToBin, deleteBin, moveBin, restoreBin, updateBin } from './useBins';
 import { useQuickAdd } from './useQuickAdd';
 
@@ -81,16 +82,18 @@ export function useBinDetailActions(bin: Bin | null | undefined, id: string | un
     }
   }
 
-  async function handleMove(targetId: string) {
+  async function handleMove(choice: MoveChoice) {
     if (!id || !bin) return;
     try {
       const originalLocationId = bin.location_id;
-      const targetLoc = locations.find((l) => l.id === targetId);
-      await moveBin(id, targetId);
+      const targetLoc = locations.find((l) => l.id === choice.locationId);
+      await moveBin(id, choice);
       setMoveOpen(false);
       navigate('/bins');
       showToast({
-        message: `Moved to ${targetLoc?.name ?? t.location}`,
+        message: choice.mode === 'home'
+          ? `Back home in ${bin.home_location_name ?? t.location}`
+          : `Moved to ${targetLoc?.name ?? t.location}${choice.mode === 'temporary' ? ' for a while' : ''}`,
         action: {
           label: 'Undo',
           onClick: async () => {

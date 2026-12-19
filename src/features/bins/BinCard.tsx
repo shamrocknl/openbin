@@ -9,6 +9,7 @@ import { observeResize } from '@/lib/sharedResizeObserver';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import type { Bin } from '@/types';
+import { AwayPill } from './AwayPill';
 import { BinTitle } from './BinTitle';
 import { computeBinCardStyles, TAG_PHOTO_STYLE } from './binCardStyles';
 import { areCommonBinCardPropsEqual } from './binMemoUtils';
@@ -135,6 +136,7 @@ export const BinCard = React.memo(function BinCard({ bin, index = 0, onTagClick,
             />
           )}
         </h3>
+        {bin.home_location_id && <AwayPill bin={bin} className="mt-0.5 max-w-full truncate" />}
         {isVisible?.('area') !== false && bin.area_name && (
           <p
             className="text-[12px] text-[var(--text-tertiary)] truncate leading-relaxed"

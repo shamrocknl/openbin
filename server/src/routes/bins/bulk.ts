@@ -102,7 +102,7 @@ router.get('/away', asyncHandler(async (req, res) => {
   if (!locationId) throw new ValidationError('location_id is required');
   if (!await verifyLocationMembership(locationId, req.user!.id)) throw new ForbiddenError('Not a member of this location');
   const rows = await query(
-    `SELECT ${BIN_SELECT_COLS()} FROM bins b LEFT JOIN areas a ON a.id = b.area_id
+    `SELECT ${BIN_SELECT_COLS()}, (SELECT cl.name FROM locations cl WHERE cl.id = b.location_id) AS location_name FROM bins b LEFT JOIN areas a ON a.id = b.area_id
      WHERE b.deleted_at IS NULL AND b.home_location_id IS NOT NULL
        AND (b.home_location_id = $1 OR b.location_id = $1)
        AND (b.location_id IN (SELECT location_id FROM location_members WHERE user_id = $2))

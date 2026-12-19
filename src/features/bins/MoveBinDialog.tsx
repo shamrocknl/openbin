@@ -1,24 +1,26 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { LocationSelectList } from '@/features/locations/LocationSelectList';
 import { useTerminology } from '@/lib/terminology';
 import type { Location } from '@/types';
+import { EMPTY_MOVE, type MoveChoice, MoveFields, moveChoiceValid } from './MoveFields';
 
 interface MoveBinDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   binName: string;
   locations: Location[];
-  onConfirm: (locationId: string) => void;
+  /** Set while the bin is away: offers "Return home". */
+  homeName?: string | null;
+  onConfirm: (choice: MoveChoice) => void;
 }
 
-export function MoveBinDialog({ open, onOpenChange, binName, locations, onConfirm }: MoveBinDialogProps) {
+export function MoveBinDialog({ open, onOpenChange, binName, locations, homeName, onConfirm }: MoveBinDialogProps) {
   const t = useTerminology();
-  const [targetId, setTargetId] = useState<string | null>(null);
+  const [choice, setChoice] = useState<MoveChoice>(EMPTY_MOVE);
 
   function handleOpenChange(next: boolean) {
-    if (!next) setTargetId(null);
+    if (!next) setChoice(EMPTY_MOVE);
     onOpenChange(next);
   }
 
@@ -28,26 +30,16 @@ export function MoveBinDialog({ open, onOpenChange, binName, locations, onConfir
         <DialogHeader>
           <DialogTitle>Move to another {t.location}</DialogTitle>
           <DialogDescription>
-            Select a {t.location} to move the &apos;{binName}&apos; {t.bin}.
+            Where does the &apos;{binName}&apos; {t.bin} go?
           </DialogDescription>
         </DialogHeader>
-        <div className="py-2">
-          <LocationSelectList
-            locations={locations}
-            value={targetId}
-            onChange={setTargetId}
-            emptyMessage={`No other ${t.locations} available`}
-          />
-        </div>
+        <MoveFields value={choice} onChange={setChoice} locations={locations} canReturnHome={!!homeName} homeName={homeName} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => handleOpenChange(false)}>
             Cancel
           </Button>
-          <Button
-            onClick={() => { if (targetId) onConfirm(targetId); }}
-            disabled={!targetId}
-          >
-            Move
+          <Button onClick={() => onConfirm(choice)} disabled={!moveChoiceValid(choice)}>
+            {choice.mode === 'home' ? 'Return home' : 'Move'}
           </Button>
         </DialogFooter>
       </DialogContent>

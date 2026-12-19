@@ -6,6 +6,7 @@ import { resolveBinIcon } from '@/lib/iconMap';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import type { Bin } from '@/types';
+import { AwayPill } from './AwayPill';
 import { BinTitle } from './BinTitle';
 import { computeBinCardStyles } from './binCardStyles';
 import { areCommonBinCardPropsEqual } from './binMemoUtils';
@@ -73,6 +74,7 @@ export const BinCompactCard = React.memo(function BinCompactCard({
             <Lock className="h-3 w-3 shrink-0 text-[var(--text-tertiary)]" style={secondaryStyle} />
           )}
         </h3>
+        {bin.home_location_id && <AwayPill bin={bin} className="mt-0.5 max-w-full truncate" />}
         {isVisible?.('area') && bin.area_name && (
           <p className="text-[11px] text-[var(--text-tertiary)] truncate leading-relaxed" style={secondaryStyle}>
             <Highlight text={bin.area_name} query={searchQuery} />

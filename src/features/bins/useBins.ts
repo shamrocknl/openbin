@@ -414,9 +414,40 @@ export function useAllTags(skip?: boolean): string[] {
   return useMemo(() => data.map((t) => t.tag).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })), [data]);
 }
 
-export async function moveBin(id: string, locationId: string): Promise<void> {
-  await apiFetch(`/api/bins/${id}/move`, { method: 'POST', body: { locationId } });
+export interface MoveOptions {
+  mode: 'temporary' | 'permanent' | 'home';
+  locationId?: string | null;
+  areaId?: string | null;
+  backBy?: string;
+}
+
+function moveBody(o: MoveOptions): Record<string, unknown> {
+  return {
+    mode: o.mode,
+    ...(o.mode !== 'home' && o.locationId ? { locationId: o.locationId } : {}),
+    ...(o.mode !== 'home' && o.areaId ? { areaId: o.areaId } : {}),
+    ...(o.mode === 'temporary' && o.backBy ? { backBy: o.backBy } : {}),
+  };
+}
+
+export async function moveBin(id: string, locationId: string | MoveOptions): Promise<void> {
+  const body = typeof locationId === 'string' ? { locationId, mode: 'permanent' } : moveBody(locationId);
+  await apiFetch(`/api/bins/${id}/move`, { method: 'POST', body });
   notifyBinsChanged();
+}
+
+export async function returnBinHome(id: string): Promise<void> {
+  await moveBin(id, { mode: 'home' });
+}
+
+/** Move up to 25 bins at once; returns the ids that could not be moved. */
+export async function moveBinsBulk(ids: string[], options: MoveOptions): Promise<{ moved: number; failed: { id: string; message: string }[] }> {
+  const result = await apiFetch<{ count: number; failed: { id: string; message: string }[] }>('/api/bins/bulk-move', {
+    method: 'POST',
+    body: { ids, ...moveBody(options) },
+  });
+  notifyBinsChanged();
+  return { moved: result.count, failed: result.failed };
 }
 
 export async function lookupBinByCode(shortCode: string): Promise<Bin> {

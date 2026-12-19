@@ -33,6 +33,7 @@ import { usePlan } from '@/lib/usePlan';
 import { useUserPreferences } from '@/lib/userPreferences';
 import { cn, getErrorMessage } from '@/lib/utils';
 import { DashboardActivityFeed } from './DashboardActivityFeed';
+import { DashboardAwayBins } from './DashboardAwayBins';
 import { DashboardDialogs } from './DashboardDialogs';
 import { DashboardOpenCheckouts } from './DashboardOpenCheckouts';
 import { DashboardRecentScans } from './DashboardRecentScans';
@@ -292,6 +293,10 @@ export function DashboardPage() {
                 </div>
               </section>
             )}
+
+            <div className="order-4 lg:order-none min-w-0 empty:hidden">
+              <DashboardAwayBins locationId={activeLocationId} />
+            </div>
 
             {dashSettings.showCheckouts && checkouts.length > 0 && (
               <div className="order-4 lg:order-none min-w-0">
