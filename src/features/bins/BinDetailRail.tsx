@@ -153,7 +153,7 @@ export function BinDetailRail({
           <span className={sectionHeader}>{t.Area}</span>
           {canEdit ? (
             <AreaPicker
-              locationId={activeLocationId}
+              locationId={bin.location_id}
               value={bin.area_id}
               onChange={(areaId) => autoSave.saveAreaId(areaId)}
             />
