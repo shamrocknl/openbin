@@ -1,21 +1,15 @@
 import {
   Activity,
-  BarChart3,
   Bookmark,
+  CalendarClock,
   CheckSquare,
-  Clock,
-  Hash,
   type LucideIcon,
-  PackageCheck,
-  Pin,
   RotateCcw,
-  ScanLine,
   Settings2,
   Sparkles,
 } from 'lucide-react';
 import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
 import { Tooltip } from '@/components/ui/tooltip';
 import { DASHBOARD_LIMITS, type DashboardSettings } from '@/lib/dashboardSettings';
 import { useClickOutside } from '@/lib/useClickOutside';
@@ -27,7 +21,7 @@ interface DashboardSettingsMenuProps {
   settings: DashboardSettings;
   onUpdate: (patch: Partial<DashboardSettings>) => void;
   onReset?: () => void;
-  terminology: { Bins: string };
+  terminology?: { Bins: string };
 }
 
 interface SectionTile {
@@ -79,16 +73,12 @@ function TileButton({ tile, label, checked, onToggle }: TileButtonProps) {
 }
 
 const SECTION_TILES: SectionTile[] = [
-  { key: 'showStats', label: 'Stats', icon: BarChart3 },
-  { key: 'showNeedsOrganizing', label: 'Needs Organizing', icon: Sparkles },
+  { key: 'showNeedsOrganizing', label: 'Organize banner', icon: Sparkles },
   { key: 'showSavedViews', label: 'Saved searches', icon: Bookmark },
-  { key: 'showPinnedBins', label: 'Pinned', icon: Pin },
-  { key: 'showRecentlyScanned', label: 'Recent scans', icon: ScanLine },
-  { key: 'showCheckouts', label: 'Checked out', icon: PackageCheck },
-  { key: 'showActivity', label: 'Activity', icon: Activity, fullWidth: true },
+  { key: 'showActivity', label: 'Activity', icon: Activity },
 ];
 
-export function DashboardSettingsMenu({ settings, onUpdate, onReset, terminology }: DashboardSettingsMenuProps) {
+export function DashboardSettingsMenu({ settings, onUpdate, onReset }: DashboardSettingsMenuProps) {
   const { visible, animating, close, toggle } = usePopover();
   const menuRef = useRef<HTMLDivElement>(null);
   const { preferences } = useUserPreferences();
@@ -118,12 +108,11 @@ export function DashboardSettingsMenu({ settings, onUpdate, onReset, terminology
           <div className={cn(sectionHeader, 'px-1 pb-1')}>Sections</div>
           <div className="grid grid-cols-2 gap-1.5">
             {SECTION_TILES.map((tile) => {
-              const label = tile.key === 'showPinnedBins' ? `Pinned ${terminology.Bins}` : tile.label;
               return (
                 <TileButton
                   key={tile.key}
                   tile={tile}
-                  label={label}
+                  label={tile.label}
                   checked={settings[tile.key] as boolean}
                   onToggle={() => onUpdate({ [tile.key]: !settings[tile.key] })}
                 />
@@ -141,42 +130,23 @@ export function DashboardSettingsMenu({ settings, onUpdate, onReset, terminology
 
           <div className="my-2 border-t border-[var(--border-subtle)]" />
 
-          <div className={cn(sectionHeader, 'px-1 pb-1')}>Display</div>
-          <label
-            htmlFor="dash-toggle-timestamps"
-            className="flex items-center gap-2 h-10 px-2.5 py-2 rounded-[var(--radius-sm)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-          >
-            <Clock
-              className={cn(
-                'h-4 w-4 shrink-0',
-                settings.showTimestamps ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)] opacity-60',
-              )}
-              strokeWidth={1.75}
-            />
-            <span className="flex-1 text-[13px] text-[var(--text-primary)]">Timestamps</span>
-            <Switch
-              id="dash-toggle-timestamps"
-              checked={settings.showTimestamps}
-              onCheckedChange={(checked) => onUpdate({ showTimestamps: checked })}
-            />
-          </label>
-
+          <div className={cn(sectionHeader, 'px-1 pb-1')}>Expiry</div>
           <div className="px-2.5 py-2">
             <div className="flex items-center gap-2">
-              <Hash className="h-4 w-4 shrink-0 text-[var(--text-secondary)] opacity-60" strokeWidth={1.75} />
-              <span className="flex-1 text-[13px] text-[var(--text-primary)]">Recent {terminology.Bins}</span>
+              <CalendarClock className="h-4 w-4 shrink-0 text-[var(--text-secondary)] opacity-60" strokeWidth={1.75} />
+              <span className="flex-1 text-[13px] text-[var(--text-primary)]">Warn before expiry</span>
               <span className="min-w-[28px] text-center text-[13px] tabular-nums text-[var(--text-primary)] bg-[var(--bg-input)] rounded-full px-2 py-0.5">
-                {settings.recentBinsCount}
+                {settings.expiryDays} d
               </span>
             </div>
             <input
               type="range"
-              min={DASHBOARD_LIMITS.recentBinsCount.min}
-              max={DASHBOARD_LIMITS.recentBinsCount.max}
-              value={settings.recentBinsCount}
-              onChange={(e) => onUpdate({ recentBinsCount: Number(e.target.value) })}
+              min={DASHBOARD_LIMITS.expiryDays.min}
+              max={DASHBOARD_LIMITS.expiryDays.max}
+              value={settings.expiryDays}
+              onChange={(e) => onUpdate({ expiryDays: Number(e.target.value) })}
               className="mt-1.5 w-full accent-[var(--accent)]"
-              aria-label="Number of recent bins to show"
+              aria-label="Days before expiry to show an item under Needs attention"
             />
           </div>
 
