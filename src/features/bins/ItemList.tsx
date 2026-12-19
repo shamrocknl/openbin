@@ -688,6 +688,7 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
           />
           {bringItemRow && (
             <BringTripHost
+              binId={binId}
               itemName={bringItemRow.name}
               current={bringItemRow.bring_to_location_id ?? null}
               onClose={() => setBringItemId(null)}

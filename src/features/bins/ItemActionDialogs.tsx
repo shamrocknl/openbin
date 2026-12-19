@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { LocationSelectList } from '@/features/locations/LocationSelectList';
 import { useLocationList } from '@/features/locations/useLocations';
+import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import type { Location } from '@/types';
 
@@ -239,16 +240,29 @@ export function BringTripDialog({ open, onOpenChange, itemName, locations, curre
   );
 }
 
-/** Mounted only while open, so the location list is not fetched for every item list. */
-export function BringTripHost({ itemName, current, onConfirm, onClose }: { itemName: string; current: string | null; onConfirm: (locationId: string | null) => Promise<void> | void; onClose: () => void }) {
+/**
+ * Mounted only while open, so the location list is not fetched for every item list.
+ * Offers every location except the one the bin is in (not the active location, which can differ).
+ */
+export function BringTripHost({ binId, itemName, current, onConfirm, onClose }: { binId?: string; itemName: string; current: string | null; onConfirm: (locationId: string | null) => Promise<void> | void; onClose: () => void }) {
   const { activeLocationId } = useAuth();
   const { locations } = useLocationList();
+  const [binLocationId, setBinLocationId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!binId) return;
+    let cancelled = false;
+    Promise.resolve(apiFetch<{ location_id?: string }>(`/api/bins/${binId}`))
+      .then((b) => { if (!cancelled && b?.location_id) setBinLocationId(b.location_id); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [binId]);
+  const from = binLocationId ?? activeLocationId;
   return (
     <BringTripDialog
       open
       onOpenChange={(v) => { if (!v) onClose(); }}
       itemName={itemName}
-      locations={locations.filter((l) => l.id !== activeLocationId)}
+      locations={locations.filter((l) => l.id !== from)}
       current={current}
       onConfirm={onConfirm}
     />

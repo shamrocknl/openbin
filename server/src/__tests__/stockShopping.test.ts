@@ -179,3 +179,23 @@ describe('manual shopping entry linked to an item', () => {
     expect(items[0].product_id).toBe(entries[0].product_id);
   });
 });
+
+describe('minimums at two locations', () => {
+  it('stores the minimum of the item\'s own location and of another location independently', async () => {
+    const { token, location, shelf1, add } = await pantry();
+    const second = await createTestLocation(app, token, 'Chalet');
+    const cabin = await createTestBin(app, token, second.id);
+    const home = await add(shelf1, 'Pasta', 2);
+    await request(app).post(`/api/bins/${cabin.id}/items`).set(auth(token)).send({ items: [{ name: 'Pasta', quantity: 1, kind: 'perishable' }] });
+    await request(app).get(`/api/locations/${location.id}/shopping-list`).set(auth(token)); // links items to their product
+    const productId = (await request(app).get(`/api/bins/${shelf1.id}`).set(auth(token))).body.items[0].product_id as string;
+    expect(productId).toBeTruthy();
+    // The panel's one Save: the other location first, then the item (own location)
+    expect((await request(app).put(`/api/products/${productId}/minimum`).set(auth(token)).send({ locationId: second.id, minStock: 3 })).status).toBe(200);
+    expect((await request(app).put(`/api/bins/${shelf1.id}/items/${home.id}`).set(auth(token)).send({ name: 'Pasta', minStock: 5 })).status).toBe(200);
+    const overview = (await request(app).get(`/api/products/${productId}/overview`).set(auth(token))).body;
+    const min = (id: string) => overview.locations.find((l: any) => l.location_id === id).min_stock;
+    expect(min(location.id)).toBe(5);
+    expect(min(second.id)).toBe(3);
+  });
+});
