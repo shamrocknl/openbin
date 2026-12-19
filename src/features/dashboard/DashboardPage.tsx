@@ -1,4 +1,4 @@
-import { BarChart3, Bookmark, ChevronRight, Inbox, MapPin, Package, Pin, Plus, Printer, QrCode, ScanLine, Sparkles } from 'lucide-react';
+import { BarChart3, Bookmark, ChevronRight, Inbox, MapPin, Package, Pin, Plane, Plus, Printer, QrCode, ScanLine, Sparkles } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -19,6 +19,7 @@ import { useBulkActions } from '@/features/bins/useBulkActions';
 import { useBulkDialogs } from '@/features/bins/useBulkDialogs';
 import { DashboardChecklist } from '@/features/checklist/DashboardChecklist';
 import { useScanDialog } from '@/features/qrcode/ScanDialogContext';
+import { ScanMoveDialog } from '@/features/qrcode/ScanMoveDialog';
 import { TourLauncher } from '@/features/tour/TourLauncher';
 import { getCommandInputRef } from '@/features/tour/TourProvider';
 import { useAiEnabled } from '@/lib/aiToggle';
@@ -67,6 +68,7 @@ export function DashboardPage() {
 
   const { preferences } = useUserPreferences();
   const { isAdmin, canWrite, canCreateBin } = usePermissions();
+  const [scanMoveOpen, setScanMoveOpen] = useState(false);
   const allTags = useAllTags();
   const bulk = useBulkDialogs();
   const { selectedIds, selectable, toggleSelect, clearSelection } = useBulkSelection({
@@ -133,6 +135,19 @@ export function DashboardPage() {
                   <ScanLine className="h-5 w-5" />
                 </Button>
               </Tooltip>
+              {canWrite && (
+                <Tooltip content="Scan to move bins" side="bottom">
+                  <Button
+                    onClick={() => setScanMoveOpen(true)}
+                    size="icon"
+                    variant="ghost"
+                    className="hidden lg:inline-flex h-10 w-10 rounded-[var(--radius-sm)]"
+                    aria-label="Scan to move bins"
+                  >
+                    <Plane className="h-5 w-5" />
+                  </Button>
+                </Tooltip>
+              )}
               {(aiAvailable || aiGated) && (
                 <Tooltip content={`${/Mac|iPhone|iPad/.test(navigator.userAgent) ? '\u2318' : 'Ctrl+'}J`} side="bottom">
                   <Button
@@ -388,6 +403,7 @@ export function DashboardPage() {
         )}
       </Crossfade>
 
+      {scanMoveOpen && <ScanMoveDialog open onOpenChange={setScanMoveOpen} />}
       <DashboardDialogs
         createOpen={createOpen} setCreateOpen={setCreateOpen}
         createInitialPhotos={createInitialPhotos}
