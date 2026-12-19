@@ -63,22 +63,23 @@ describe('BinDetailTabs', () => {
     expect(screen.queryByTestId('tab-files')).toBeNull();
   });
 
-  it('switches tabs and persists the selection', () => {
+  it('switches tabs', () => {
     render(<BinDetailTabs {...baseProps} />);
     fireEvent.click(screen.getByRole('tab', { name: /files/i }));
     expect(screen.getByTestId('tab-files')).toBeInTheDocument();
-    expect(localStorage.getItem('openbin-detail-tab')).toBe('files');
   });
 
-  it('restores persisted tab on mount', () => {
-    localStorage.setItem('openbin-detail-tab', 'information');
+  it('opens on Contents even when another tab was used last', () => {
+    localStorage.setItem('openbin-detail-tab', 'history');
     render(<BinDetailTabs {...baseProps} />);
-    expect(screen.getByTestId('tab-information')).toBeInTheDocument();
+    expect(screen.getByTestId('tab-contents')).toBeInTheDocument();
   });
 
-  it('falls back to contents when a stale legacy tab value is persisted', () => {
-    localStorage.setItem('openbin-detail-tab', 'activity');
-    render(<BinDetailTabs {...baseProps} />);
+  it('returns to Contents when another bin is shown', () => {
+    const { rerender } = render(<BinDetailTabs {...baseProps} />);
+    fireEvent.click(screen.getByRole('tab', { name: /history/i }));
+    expect(screen.getByTestId('tab-history')).toBeInTheDocument();
+    rerender(<BinDetailTabs {...baseProps} bin={{ ...baseProps.bin, id: 'other' }} />);
     expect(screen.getByTestId('tab-contents')).toBeInTheDocument();
   });
 
@@ -87,31 +88,12 @@ describe('BinDetailTabs', () => {
     expect(screen.queryByRole('tab', { name: /appearance/i })).toBeNull();
   });
 
-  it('remaps legacy persisted "appearance" value to contents', () => {
-    localStorage.setItem('openbin-detail-tab', 'appearance');
-    render(<BinDetailTabs {...baseProps} />);
-    expect(screen.getByTestId('tab-contents')).toBeInTheDocument();
-  });
-
-  it('remaps legacy persisted "photos" value to files', () => {
-    localStorage.setItem('openbin-detail-tab', 'photos');
-    render(<BinDetailTabs {...baseProps} />);
-    expect(screen.getByTestId('tab-files')).toBeInTheDocument();
-  });
-
-  it('remaps legacy persisted "attachments" value to files', () => {
-    localStorage.setItem('openbin-detail-tab', 'attachments');
-    render(<BinDetailTabs {...baseProps} />);
-    expect(screen.getByTestId('tab-files')).toBeInTheDocument();
-  });
-
   it('switches tabs via arrow keys', () => {
     render(<BinDetailTabs {...baseProps} />);
     const contents = screen.getByRole('tab', { name: /contents/i });
     contents.focus();
     fireEvent.keyDown(contents, { key: 'ArrowRight' });
     expect(screen.getByTestId('tab-notes')).toBeInTheDocument();
-    expect(localStorage.getItem('openbin-detail-tab')).toBe('notes');
   });
 
   it('switches tabs via number key 3', () => {

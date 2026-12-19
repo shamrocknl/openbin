@@ -63,6 +63,7 @@ import binShoppingListRoutes, {
 } from './routes/shoppingList.js';
 import tagColorsRoutes from './routes/tagColors.js';
 import tagsRoutes from './routes/tags/index.js';
+import { tripRouter } from './routes/trip.js';
 import userPreferencesRoutes from './routes/userPreferences.js';
 
 const STATIC_DIR = path.join(import.meta.dirname, '..', 'public');
@@ -222,6 +223,7 @@ export function createApp(opts?: { mountEeRoutes?: (app: express.Express) => voi
   app.use('/api/locations', customFieldsRoutes);
   app.use('/api/locations', locationCheckoutsRoutes);
   app.use('/api/locations', locationShoppingListRoutes);
+  app.use('/api/locations', tripRouter);
   app.use('/api/bins', binPinsRoutes);
   app.use('/api/bins', binSharesRoutes);
   app.use('/api/bins', binsRoutes);

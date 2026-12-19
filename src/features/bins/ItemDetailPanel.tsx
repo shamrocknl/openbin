@@ -16,6 +16,7 @@ import { createCategory, useCategories, useUnits } from '@/features/stock/useSto
 import { useAuth } from '@/lib/auth';
 import { getErrorMessage } from '@/lib/utils';
 import type { BinItem, ItemKind } from '@/types';
+import { ProductEverywhere } from './ProductEverywhere';
 
 const KIND_OPTIONS = [
   { key: 'durable' as const, label: 'Durable' },
@@ -283,6 +284,12 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
             >
               <Input id="item-min" inputMode="numeric" className="w-28" value={minStock} onChange={(e) => setMinStock(e.target.value.replace(/[^0-9]/g, ''))} />
             </FormField>
+          )}
+          {fields.minimumStock && productId && <ProductEverywhere productId={productId} />}
+          {!fields.expiry && expiry && (
+            <p role="alert" className="rounded-[var(--radius-sm)] bg-[var(--bg-input)] px-3 py-2 text-[13px] text-amber-600 dark:text-amber-400">
+              Saving as {kind} removes the expiry date ({expiry}). Switch back to Perishable to keep it.
+            </p>
           )}
           {fields.expiry && (
             <FormField label="Expiry date" htmlFor="item-expiry">

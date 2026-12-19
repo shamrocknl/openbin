@@ -22,6 +22,8 @@ export function describeItemEvent(e: Pick<ItemEvent, 'action' | 'item_name' | 'q
       return `${e.item_name}: used up`;
     case 'removed':
       return `${e.item_name}: removed`;
+    case 'bin_moved':
+      return `Bin moved: ${e.detail ?? ''}`.trim();
     case 'moved':
       return `${e.item_name}: moved ${e.detail ?? ''}`.trim();
     default:
@@ -62,7 +64,7 @@ export function BinDetailHistoryTab({ binId }: { binId: string }) {
 
   if (loading) return <p className="text-[14px] text-[var(--text-tertiary)]">Loading…</p>;
   if (events.length === 0) {
-    return <p className="text-[14px] text-[var(--text-tertiary)]">Nothing has happened to the items in this bin yet.</p>;
+    return <p className="text-[14px] text-[var(--text-tertiary)]">Nothing has happened in this bin yet.</p>;
   }
 
   return (

@@ -1,5 +1,6 @@
 import {
   ArrowRightLeft,
+  Backpack,
   CircleSlash,
   ListPlus,
   Minus,
@@ -27,8 +28,10 @@ interface ItemListActionMenuProps {
   onCheckout?: () => void;
   onReturn?: () => void;
   onMove?: () => void;
+  /** Plan to bring the item to another location next trip */
+  onBring?: () => void;
   onEdit?: () => void;
-  /** Entered by mistake: permanently removed, no history */
+  /** Permanent: the item and its history are deleted (after a confirmation) */
   onDelete: () => void;
 }
 
@@ -37,7 +40,7 @@ interface ItemListActionMenuProps {
  * Entries name what happened to the item, not a database operation.
  */
 export function ItemListActionMenu(props: ItemListActionMenuProps) {
-  const { onUseOne, onUseMany, onRestock, onUsedUp, onRemove, onAddToList, onCheckout, onReturn, onMove, onEdit, onDelete } = props;
+  const { onUseOne, onUseMany, onRestock, onUsedUp, onRemove, onAddToList, onCheckout, onReturn, onMove, onBring, onEdit, onDelete } = props;
   const hasStock = onUseOne || onUseMany || onRestock;
   const hasGone = onUsedUp || onRemove || onAddToList;
   const hasLoan = onCheckout || onReturn;
@@ -58,6 +61,7 @@ export function ItemListActionMenu(props: ItemListActionMenuProps) {
       {onUsedUp && <MenuItem icon={CircleSlash} label="Used up" onClick={onUsedUp} />}
       {onAddToList && <MenuItem icon={ListPlus} label="Add to shopping list" onClick={onAddToList} />}
       {onMove && <MenuItem icon={ArrowRightLeft} label="Move to…" onClick={onMove} />}
+      {onBring && <MenuItem icon={Backpack} label="Bring next trip…" onClick={onBring} />}
       {onRemove && <MenuItem icon={X} label="Remove" onClick={onRemove} />}
       <MenuDivider />
       <MenuItem icon={Trash2} label="Delete" onClick={onDelete} destructive />

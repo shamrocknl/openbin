@@ -36,6 +36,8 @@ export function BinNotesEditor({ value, onChange, editable }: BinNotesEditorProp
 
   const editor = useEditor({
     editable,
+    // Re-render on every transaction so the toolbar shows which format is active.
+    shouldRerenderOnTransaction: true,
     extensions: [
       StarterKit.configure({ link: { openOnClick: !editable, autolink: true } }),
       TaskList,

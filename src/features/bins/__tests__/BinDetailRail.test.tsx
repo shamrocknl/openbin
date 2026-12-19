@@ -7,7 +7,7 @@ import type { useAutoSaveBin } from '../useAutoSaveBin';
 
 vi.mock('@/lib/api', () => ({ apiFetch: vi.fn() }));
 vi.mock('@/lib/auth', () => ({ useAuth: vi.fn(() => ({ activeLocationId: 'loc-1', token: 't' })) }));
-vi.mock('@/features/areas/AreaPicker', () => ({ AreaPicker: () => <div>area-picker</div> }));
+vi.mock('@/features/areas/AreaPicker', () => ({ AreaPicker: ({ locationId }: { locationId?: string }) => <div>area-picker:{locationId}</div> }));
 vi.mock('../BinTypePicker', () => ({ BinTypePicker: () => <div>type-picker</div> }));
 vi.mock('../TagInput', () => ({ TagInput: () => <div>tag-input</div> }));
 vi.mock('../VisibilityPicker', () => ({ VisibilityPicker: () => <div>visibility-picker</div> }));
@@ -97,5 +97,16 @@ describe('BinDetailRail (name field)', () => {
     fireEvent.change(name, { target: { value: 'Camping box' } });
     fireEvent.blur(name);
     expect(saveName).toHaveBeenCalledWith('Camping box');
+  });
+});
+
+describe('BinDetailRail area picker', () => {
+  it('looks up areas in the bin\'s own location, not the active one', () => {
+    render(
+      <MemoryRouter>
+        <BinDetailRail {...baseProps} canEdit bin={{ ...bin, location_id: 'loc-2' }} activeLocationId="loc-1" />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('area-picker:loc-2')).toBeInTheDocument();
   });
 });

@@ -1,11 +1,11 @@
 import { Check, Share2, ShoppingCart, X } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BinIconBadge } from '@/components/ui/bin-icon-badge';
 import { Button } from '@/components/ui/button';
 import { Crossfade } from '@/components/ui/crossfade';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Highlight } from '@/components/ui/highlight';
-import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { SearchInput } from '@/components/ui/search-input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -23,10 +23,10 @@ import { usePermissions } from '@/lib/usePermissions';
 import { useTableSearchParams } from '@/lib/useTableSearchParams';
 import { cn } from '@/lib/utils';
 import type { ShoppingListEntry } from '@/types';
+import { AddShoppingItem } from './AddShoppingItem';
 import { PurchaseDialog } from './PurchaseDialog';
-import { groupByCategory, shoppingListText } from './shoppingText';
+import { groupByCategory, shoppingListText, spareText } from './shoppingText';
 import {
-  addToShoppingList,
   markAsBought,
   type PurchaseInput,
   removeFromShoppingList,
@@ -68,7 +68,6 @@ export function ShoppingListPage() {
   const { search, sortColumn, sortDirection, setSearch, setSort } =
     useTableSearchParams<ShoppingSortColumn>('alpha');
   const debouncedSearch = useDebounce(search, 300);
-  const [newName, setNewName] = useState('');
 
   const visibleEntries = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
@@ -81,18 +80,6 @@ export function ShoppingListPage() {
       : entries;
     return sortEntries(filtered, sortColumn, sortDirection);
   }, [entries, debouncedSearch, sortColumn, sortDirection]);
-
-  async function handleAdd() {
-    const name = newName.trim();
-    const target = shownLocation ?? locationId;
-    if (!name || !target) return;
-    try {
-      await addToShoppingList(target, name);
-      setNewName('');
-    } catch {
-      showToast({ message: 'Failed to add', variant: 'error' });
-    }
-  }
 
   async function handleBought(entry: ShoppingListEntry, input: PurchaseInput) {
     try {
@@ -134,32 +121,17 @@ export function ShoppingListPage() {
         title="Shopping List"
         actions={
           canWrite && locationId ? (
-            <div className="flex items-center gap-2">
-              <Input
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    void handleAdd();
-                  }
-                }}
-                placeholder="Add an item…"
-                className="max-w-xs"
-              />
-              <Button
-                type="button"
-                onClick={() => void handleAdd()}
-                disabled={!newName.trim()}
-              >
-                Add
-              </Button>
-            </div>
+            <AddShoppingItem locationId={shownLocation ?? locationId} />
           ) : undefined
         }
       />
 
       <div className="flex flex-wrap items-center gap-2 mb-3">
+        {shownLocation && locations.length > 1 && (
+          <Link to={`/trip/${shownLocation}`} className="text-[13px] text-[var(--accent)] underline">
+            Going to {locations.find((l) => l.id === shownLocation)?.name}? Trip list
+          </Link>
+        )}
         {locations.length > 1 && (
           <fieldset className="flex flex-wrap gap-1 border-0 p-0 m-0">
             <legend className="sr-only">Location</legend>
@@ -303,6 +275,11 @@ export function ShoppingListPage() {
                         {[shownLocation == null ? entry.location_name : null, entry.source === 'automatic' ? 'Below minimum' : null].filter(Boolean).join(' · ')}
                       </span>
                     ) : null}
+                    {entry.spare_elsewhere && entry.spare_elsewhere.length > 0 && (
+                      <span className="block truncate text-[12px] text-[var(--accent)]" data-testid="spare-hint">
+                        {spareText(entry.spare_elsewhere)}
+                      </span>
+                    )}
                   </div>
                   <div
                     className={cn(

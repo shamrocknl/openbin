@@ -103,6 +103,8 @@ export interface BinItem {
   product_id?: string | null;
   /** YYYY-MM-DD, perishable items only. */
   expiry_date?: string | null;
+  /** Location this item should be brought to on the next trip. */
+  bring_to_location_id?: string | null;
   /** Minimum stock of this item's product at the bin's location. */
   min_stock?: number | null;
 }
@@ -137,7 +139,7 @@ export interface ItemEvent {
   bin_id: string;
   item_id: string | null;
   item_name: string;
-  action: 'added' | 'used' | 'restocked' | 'used_up' | 'removed' | 'moved' | 'edited';
+  action: 'added' | 'used' | 'restocked' | 'used_up' | 'removed' | 'moved' | 'edited' | 'bin_moved';
   quantity_delta: number | null;
   quantity_after: number | null;
   detail: string | null;
@@ -187,6 +189,13 @@ export interface Bin {
   status?: BinStatus;
   /** Earliest expiry date (YYYY-MM-DD) among in-stock perishable items. */
   earliest_expiry?: string | null;
+  /** Set only while the bin is away from its home location. */
+  home_location_id?: string | null;
+  home_location_name?: string | null;
+  home_area_id?: string | null;
+  home_area_name?: string | null;
+  /** YYYY-MM-DD, optional, only while away. */
+  back_by_date?: string | null;
   type_id?: string | null;
   type_name?: string | null;
   type_icon?: string | null;
@@ -519,6 +528,8 @@ export interface ShoppingListEntry {
   source?: 'manual' | 'used_up' | 'automatic';
   target_bin_id?: string | null;
   target_bin_name?: string | null;
+  /** Stock above the minimum at the user's other locations. */
+  spare_elsewhere?: { location_id: string; location_name: string; spare: number; bin_id: string | null; bin_name: string | null }[];
   category_id?: string | null;
   category_name?: string | null;
   unit_name?: string | null;

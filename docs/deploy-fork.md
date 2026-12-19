@@ -57,3 +57,24 @@ Migrations 0020 to 0023 run automatically on start. They add `products` (items w
 name, ignoring case, become one product), `location_minimums`, `bin_items.expiry_date` and the
 amount, target bin and source columns on the shopping list. Existing items are linked to products
 during the migration. Back up `./openbin` first, rebuild as above and reload in a private window.
+
+## Phase 3 update: moving bins and products across locations
+
+Migrations 0024 and 0025 run automatically on start. 0024 adds `bins.home_location_id`,
+`home_area_id` and `back_by_date` (all empty = every existing bin is at home). 0025 adds
+`bin_items.bring_to_location_id`. Nothing else changes for existing data.
+
+Back up `./openbin` first, then pin the image the Action built for the merge commit
+(`ghcr.io/shamrocknl/openbin:<short sha of the merge commit on main>`), pull and restart:
+
+```sh
+sudo docker compose --env-file /opt/.env -f /opt/stack_productivity/docker_product.yaml pull openbin
+sudo docker stop prod_openbin
+sudo tar czf /opt/backups/openbin-$(date +%F).tgz /opt/stack_productivity/openbin
+sudo docker compose --env-file /opt/.env -f /opt/stack_productivity/docker_product.yaml up -d --no-deps openbin
+sudo docker logs prod_openbin | grep -i migration
+```
+
+How moving works: `bins.location_id` / `area_id` are always where the bin is now. A *temporary*
+move remembers the home in `home_location_id` (and area) until the bin goes home; a *permanent*
+move makes the new place the home. Stock and minimums count at the bin's current location.

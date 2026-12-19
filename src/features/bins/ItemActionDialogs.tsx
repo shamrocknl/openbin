@@ -3,6 +3,10 @@ import { BinPickerList } from '@/components/ui/bin-picker-list';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { LocationSelectList } from '@/features/locations/LocationSelectList';
+import { useLocationList } from '@/features/locations/useLocations';
+import { useAuth } from '@/lib/auth';
+import type { Location } from '@/types';
 
 // ---------------------------------------------------------------------------
 // Use… / Restock… — ask for an amount
@@ -146,5 +150,107 @@ export function MoveItemDialog({ open, onOpenChange, binId, itemName, onConfirm 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Delete… — permanent, with confirmation
+// ---------------------------------------------------------------------------
+
+interface DeleteItemDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  itemName: string;
+  onConfirm: () => Promise<void> | void;
+}
+
+export function DeleteItemDialog({ open, onOpenChange, itemName, onConfirm }: DeleteItemDialogProps) {
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onConfirm();
+      onOpenChange(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Delete {itemName} permanently?</DialogTitle>
+          <DialogDescription>
+            The item and its history are removed for good. This cannot be undone. Use Remove to keep the history.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+          <Button variant="destructive" onClick={submit} disabled={busy}>Delete permanently</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Bring next trip… — plan to take the item to another location
+// ---------------------------------------------------------------------------
+
+interface BringTripDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  itemName: string;
+  locations: Location[];
+  /** Current plan, if any. */
+  current: string | null;
+  onConfirm: (locationId: string | null) => Promise<void> | void;
+}
+
+export function BringTripDialog({ open, onOpenChange, itemName, locations, current, onConfirm }: BringTripDialogProps) {
+  const [target, setTarget] = useState<string | null>(current);
+
+  useEffect(() => {
+    if (open) setTarget(current);
+  }, [open, current]);
+
+  async function submit(value: string | null) {
+    await onConfirm(value);
+    onOpenChange(false);
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Bring {itemName} next trip</DialogTitle>
+          <DialogDescription>It shows up on the trip page of that location until it arrives.</DialogDescription>
+        </DialogHeader>
+        <LocationSelectList locations={locations} value={target} onChange={setTarget} emptyMessage="No other locations available" />
+        <DialogFooter>
+          {current && <Button variant="ghost" onClick={() => void submit(null)}>Clear plan</Button>}
+          <Button onClick={() => void submit(target)} disabled={!target || target === current}>Plan it</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Mounted only while open, so the location list is not fetched for every item list. */
+export function BringTripHost({ itemName, current, onConfirm, onClose }: { itemName: string; current: string | null; onConfirm: (locationId: string | null) => Promise<void> | void; onClose: () => void }) {
+  const { activeLocationId } = useAuth();
+  const { locations } = useLocationList();
+  return (
+    <BringTripDialog
+      open
+      onOpenChange={(v) => { if (!v) onClose(); }}
+      itemName={itemName}
+      locations={locations.filter((l) => l.id !== activeLocationId)}
+      current={current}
+      onConfirm={onConfirm}
+    />
   );
 }

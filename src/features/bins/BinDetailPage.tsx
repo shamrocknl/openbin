@@ -13,6 +13,7 @@ import { resolveBinIcon } from '@/lib/iconMap';
 import { useTerminology } from '@/lib/terminology';
 import { usePermissions } from '@/lib/usePermissions';
 import { usePlan } from '@/lib/usePlan';
+import { AwayPill } from './AwayPill';
 import { BinAppearanceDialog } from './BinAppearanceDialog';
 import { BinDetailContent } from './BinDetailContent';
 import { BinDetailSkeleton } from './BinDetailSkeleton';
@@ -167,13 +168,7 @@ export function BinDetailPage() {
             onCustomize={() => setAppearanceOpen(true)}
             onPrint={() => navigate(`/print?ids=${id}`)}
             onDuplicate={actions.handleDuplicate}
-            onMove={() => {
-              if (actions.otherLocations.length === 1) {
-                actions.handleMove(actions.otherLocations[0].id);
-              } else {
-                actions.setMoveOpen(true);
-              }
-            }}
+            onMove={() => actions.setMoveOpen(true)}
             onDelete={actions.handleDelete}
             onShare={() => setShareOpen(true)}
             showShareButton={showShareButton}
@@ -186,6 +181,20 @@ export function BinDetailPage() {
         </div>
         <TourLauncher tourId="bin-anatomy" />
       </div>
+
+      {bin.home_location_id && (
+        <div className="mt-2 flex items-center gap-3 rounded-[var(--radius-lg)] bg-[var(--bg-input)] px-3.5 py-2.5" aria-live="polite">
+          <AwayPill bin={bin} />
+          <p className="flex-1 min-w-0 text-[13px] text-[var(--text-secondary)]">
+            {`Belongs in ${bin.home_location_name || 'its home location'}${bin.home_area_name ? ` (${bin.home_area_name})` : ''}.`}
+          </p>
+          {canWrite && (
+            <Button size="sm" onClick={() => actions.handleMove({ mode: 'home', locationId: null, areaId: null, backBy: '' })}>
+              Return home
+            </Button>
+          )}
+        </div>
+      )}
 
       {isInactive && (
         <div className="mt-2 flex items-center gap-3 rounded-[var(--radius-lg)] bg-[var(--bg-input)] px-3.5 py-2.5" aria-live="polite">
@@ -243,6 +252,7 @@ export function BinDetailPage() {
         onOpenChange={actions.setMoveOpen}
         binName={bin.name}
         locations={actions.otherLocations}
+        homeName={bin.home_location_id ? bin.home_location_name : null}
         onConfirm={actions.handleMove}
       />
 

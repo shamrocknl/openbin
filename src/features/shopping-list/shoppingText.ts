@@ -37,3 +37,8 @@ export function shoppingListText(entries: ShoppingListEntry[]): string {
   }
   return `Shopping list\n\n${blocks.join('\n\n')}`;
 }
+
+/** "Spare: 8 at Zeeland (Cupboard)" for an entry whose product is plentiful at another location. */
+export function spareText(spare: { location_name: string; spare: number; bin_name: string | null }[]): string {
+  return `Spare: ${spare.map((s) => `${s.spare} at ${s.location_name}${s.bin_name ? ` (${s.bin_name})` : ''}`).join(', ')}`;
+}

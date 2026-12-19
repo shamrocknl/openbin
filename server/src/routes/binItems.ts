@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { d, generateUuid, query, withTransaction } from '../db.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { isLocationAdmin, requireMemberOrAbove, verifyBinAccess } from '../lib/binAccess.js';
+import { isLocationAdmin, requireMemberOrAbove, verifyBinAccess, verifyLocationMembership } from '../lib/binAccess.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../lib/httpErrors.js';
 import { recordItemEvent } from '../lib/itemEvents.js';
 import {
@@ -45,9 +45,10 @@ interface ItemRow {
   photo_id?: string | null;
   product_id?: string | null;
   expiry_date?: string | null;
+  bring_to_location_id?: string | null;
 }
 
-const ITEM_COLUMNS = 'id, name, quantity, kind, category_id, unit_id, status, size, owner_user_id, notes, photo_id, product_id, expiry_date';
+const ITEM_COLUMNS = 'id, name, quantity, kind, category_id, unit_id, status, size, owner_user_id, notes, photo_id, product_id, expiry_date, bring_to_location_id';
 
 async function getItem(binId: string, itemId: string): Promise<ItemRow> {
   const r = await query<ItemRow>(
@@ -73,6 +74,7 @@ function itemResponse(row: ItemRow, quantity = row.quantity) {
     photo_id: row.photo_id ?? null,
     product_id: row.product_id ?? null,
     expiry_date: row.expiry_date ?? null,
+    bring_to_location_id: row.bring_to_location_id ?? null,
   };
 }
 
@@ -141,7 +143,7 @@ router.post('/:id/items', asyncHandler(async (req, res) => {
       await recordItemEvent({ binId: id, itemId, itemName: input.name, action: 'added', quantityDelta: quantity, quantityAfter: quantity, userId: req.user!.id }, tx);
       newItems.push({
         id: itemId, name: input.name, quantity, kind, category_id: input.categoryId ?? null, unit_id: input.unitId ?? null,
-        status: statusForQuantity(quantity), size: input.size ?? null, owner_user_id: input.ownerUserId ?? null, notes: '', photo_id: null, product_id: null, expiry_date: kind === 'perishable' ? (input.expiryDate ?? null) : null,
+        status: statusForQuantity(quantity), size: input.size ?? null, owner_user_id: input.ownerUserId ?? null, notes: '', photo_id: null, product_id: null, expiry_date: kind === 'perishable' ? (input.expiryDate ?? null) : null, bring_to_location_id: null,
       });
     }
   });
@@ -160,13 +162,14 @@ router.post('/:id/items', asyncHandler(async (req, res) => {
   res.status(201).json({ items: newItems });
 }));
 
-// DELETE /api/bins/:id/items/:itemId — permanently delete an item (entered by mistake; no history)
+// DELETE /api/bins/:id/items/:itemId — permanently delete an item and its history entries
 router.delete('/:id/items/:itemId', asyncHandler(async (req, res) => {
   const { id, itemId } = req.params;
 
   const access = await verifyBinEditAccess(id, req.user!.id);
   const item = await getItem(id, itemId);
 
+  await query('DELETE FROM bin_item_events WHERE item_id = $1', [itemId]);
   await query('DELETE FROM bin_items WHERE id = $1 AND bin_id = $2', [itemId, id]);
   await touchBin(id);
 
@@ -214,6 +217,22 @@ router.put('/:id/items/reorder', asyncHandler(async (req, res) => {
   }
 
   res.json({ success: true });
+}));
+
+// PUT /api/bins/:id/items/:itemId/bring { locationId | null } — plan to bring the item to a location on the next trip
+router.put('/:id/items/:itemId/bring', asyncHandler(async (req, res) => {
+  const { id, itemId } = req.params;
+  const locationId = req.body?.locationId ?? null;
+  const access = await verifyBinEditAccess(id, req.user!.id);
+  await getItem(id, itemId);
+  if (locationId !== null) {
+    if (typeof locationId !== 'string' || !(await verifyLocationMembership(locationId, req.user!.id))) {
+      throw new ForbiddenError('Not a member of that location');
+    }
+    if (locationId === access.locationId) throw new ValidationError('The item is already at that location');
+  }
+  await query('UPDATE bin_items SET bring_to_location_id = $1 WHERE id = $2 AND bin_id = $3', [locationId, itemId, id]);
+  res.json({ id: itemId, bring_to_location_id: locationId });
 }));
 
 // PUT /api/bins/:id/items/:itemId — edit an item (name, quantity, kind, category, unit, size, owner)
@@ -527,8 +546,10 @@ router.post('/:id/items/:itemId/move', asyncHandler(async (req, res) => {
   );
   await withTransaction(async (tx) => {
     await tx(
-      `UPDATE bin_items SET bin_id = $1, photo_id = NULL, position = $2, updated_at = ${d.now()} WHERE id = $3`,
-      [toBinId, (maxResult.rows[0]?.max_pos ?? -1) + 1, itemId],
+      `UPDATE bin_items SET bin_id = $1, photo_id = NULL, position = $2,
+         bring_to_location_id = CASE WHEN bring_to_location_id = $4 THEN NULL ELSE bring_to_location_id END,
+         updated_at = ${d.now()} WHERE id = $3`,
+      [toBinId, (maxResult.rows[0]?.max_pos ?? -1) + 1, itemId, target.locationId],
     );
     await recordItemEvent({
       binId: id, itemId, itemName: item.name, action: 'moved', quantityAfter: item.quantity,
@@ -541,6 +562,12 @@ router.post('/:id/items/:itemId/move', asyncHandler(async (req, res) => {
   });
   await touchBin(id);
   await touchBin(toBinId);
+  if (access.locationId !== target.locationId) {
+    await syncLocationShopping(access.locationId, userId);
+    await syncLocationShopping(target.locationId, userId);
+  } else {
+    await syncLocationShopping(access.locationId, userId);
+  }
 
   logRouteActivity(req, {
     locationId: access.locationId,

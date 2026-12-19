@@ -161,3 +161,21 @@ describe('expiry dates', () => {
     expect(stock.body).toMatchObject({ total: 2, min_stock: 5 });
   });
 });
+
+describe('manual shopping entry linked to an item', () => {
+  it('keeps the product and the bin of the chosen item', async () => {
+    const { token, location, shelf1, add, list } = await pantry();
+    const jam = await add(shelf1, 'Jam', 1);
+    const res = await request(app)
+      .post(`/api/locations/${location.id}/shopping-list`)
+      .set(auth(token))
+      .send({ name: jam.name, originBinId: shelf1.id });
+    expect(res.status).toBe(201);
+    const entries = await list();
+    expect(entries[0].product_id).toBeTruthy();
+    expect(entries[0]).toMatchObject({ name: 'Jam', target_bin_id: shelf1.id, origin_bin_id: shelf1.id });
+    // The item in the bin is linked to the same product.
+    const items = (await request(app).get(`/api/items?location_id=${location.id}&q=Jam`).set(auth(token))).body.results;
+    expect(items[0].product_id).toBe(entries[0].product_id);
+  });
+});

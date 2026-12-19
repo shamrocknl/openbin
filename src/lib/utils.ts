@@ -108,10 +108,21 @@ export const stickyDialogFooter =
 export const rowAction =
   'shrink-0 flex items-center justify-center size-11 text-[var(--text-tertiary)] opacity-30 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity';
 
+/**
+ * Parse a server timestamp. SQLite's `datetime('now')` yields UTC without a
+ * zone ("2026-12-19 08:00:00"), which `new Date()` would read as local time and
+ * be off by the UTC offset. Treat zone-less values as UTC.
+ */
+export function parseServerDate(value: string): Date {
+  const hasZone = /(Z|[+-]\d{2}(:?\d{2})?)$/.test(value);
+  if (hasZone || !/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(value)) return new Date(value);
+  return new Date(`${value.replace(' ', 'T')}Z`);
+}
+
 /** Human-readable relative time string from an ISO timestamp (e.g. "5m ago", "3d ago"). */
 export function relativeTime(iso: string | null): string {
   if (!iso) return '—';
-  const ms = Date.now() - new Date(iso).getTime();
+  const ms = Date.now() - parseServerDate(iso).getTime();
   const mins = Math.floor(ms / 60000);
   if (mins < 1) return 'just now';
   if (mins < 60) return `${mins}m ago`;

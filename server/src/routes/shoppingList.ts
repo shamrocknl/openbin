@@ -2,10 +2,11 @@ import { Router } from 'express';
 import { generateUuid, query, withTransaction } from '../db.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { requireMemberOrAbove, verifyBinAccess } from '../lib/binAccess.js';
+import { type SpareElsewhere, spareElsewhere } from '../lib/crossLocation.js';
 import { NotFoundError, ValidationError } from '../lib/httpErrors.js';
 import { recordItemEvent } from '../lib/itemEvents.js';
 import { defaultKindForBin, normalizeExpiryDate } from '../lib/itemFields.js';
-import { syncLocationShopping } from '../lib/products.js';
+import { ensureProduct, linkUnlinkedItems, syncLocationShopping } from '../lib/products.js';
 import { logRouteActivity } from '../lib/routeHelpers.js';
 import { authenticate } from '../middleware/auth.js';
 import { requireLocationMember } from '../middleware/locationAccess.js';
@@ -193,7 +194,16 @@ async function listEntries(locationIds: string[], userId: string) {
     created_by: r.created_by,
     created_by_name: r.created_by_name ?? '',
     created_at: r.created_at,
+    spare_elsewhere: [] as SpareElsewhere[],
   }));
+}
+
+/** Add a hint to entries for products that sit above their minimum at another location. */
+async function withSpare<T extends { product_id: string | null; location_id: string; spare_elsewhere: SpareElsewhere[] }>(rows: T[], userId: string): Promise<T[]> {
+  for (const row of rows) {
+    if (row.product_id) row.spare_elsewhere = await spareElsewhere(row.product_id, row.location_id, userId);
+  }
+  return rows;
 }
 
 // GET /api/locations/:locationId/shopping-list
@@ -205,7 +215,7 @@ locationShoppingListRouter.get(
     const userId = req.user!.id;
     // Entries for products below their minimum are brought up to date whenever the list is read.
     await syncLocationShopping(locationId, userId);
-    const rows = await listEntries([locationId], userId);
+    const rows = await withSpare(await listEntries([locationId], userId), userId);
     res.json({ results: rows, count: rows.length });
   }),
 );
@@ -222,7 +232,7 @@ shoppingListRouter.get('/', asyncHandler(async (req, res) => {
   let ids = mine.rows.map((r) => r.location_id);
   if (filter) ids = ids.filter((l) => l === filter);
   for (const locationId of ids) await syncLocationShopping(locationId, userId);
-  const rows = await listEntries(ids, userId);
+  const rows = await withSpare(await listEntries(ids, userId), userId);
   res.json({ results: rows, count: rows.length });
 }));
 
@@ -401,6 +411,7 @@ locationShoppingListRouter.post(
     const userId = req.user!.id;
     const rawName: unknown = req.body?.name;
     const rawOriginBinId: unknown = req.body?.originBinId;
+    const rawProductId: unknown = req.body?.productId;
 
     if (typeof rawName !== 'string') throw new ValidationError('name is required');
     const name = rawName.trim();
@@ -419,11 +430,24 @@ locationShoppingListRouter.post(
 
     await requireMemberOrAbove(locationId, userId, 'add to shopping list');
 
+    // Linked to an existing item: the product it belongs to, and the bin it goes back to.
+    let productId: string | null = null;
+    if (rawProductId != null && rawProductId !== '') {
+      if (typeof rawProductId !== 'string') throw new ValidationError('productId must be a string');
+      const product = await query<{ id: string }>('SELECT id FROM products WHERE id = $1', [rawProductId]);
+      if (product.rows.length === 0) throw new NotFoundError('Product not found');
+      productId = rawProductId;
+    } else if (originBinId) {
+      // Chosen from a bin: link by name, the same way items are linked to products.
+      await linkUnlinkedItems(locationId);
+      productId = await ensureProduct(name);
+    }
+
     const id = generateUuid();
     await query(
-      `INSERT INTO shopping_list_items (id, location_id, name, origin_bin_id, created_by, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, locationId, name, originBinId, userId, new Date().toISOString()],
+      `INSERT INTO shopping_list_items (id, location_id, name, origin_bin_id, product_id, target_bin_id, created_by, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [id, locationId, name, originBinId, productId, originBinId, userId, new Date().toISOString()],
     );
 
     const result = await query<{

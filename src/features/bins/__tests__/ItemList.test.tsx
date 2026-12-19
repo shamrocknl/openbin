@@ -473,3 +473,22 @@ describe('ItemList batched delete undo', () => {
     expect(onItemsChange).not.toHaveBeenCalled();
   });
 });
+
+describe('ItemList permanent delete (bin mode)', () => {
+  it('asks for confirmation, deletes permanently and shows a different toast', async () => {
+    vi.useRealTimers();
+    const showToast = vi.fn();
+    vi.mocked(useToast).mockReturnValue({ showToast, updateToast: vi.fn() } as never);
+    render(<ItemList items={items} binId="bin-1" />);
+
+    fireEvent.click(screen.getAllByLabelText('Item actions')[0]);
+    fireEvent.click(screen.getByRole('menuitem', { name: /delete/i }));
+
+    expect(screen.getByText(/Delete Hammer permanently\?/)).toBeInTheDocument();
+    expect(removeItemFromBin).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }));
+    await vi.waitFor(() => expect(removeItemFromBin).toHaveBeenCalledWith('bin-1', '1'));
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith({ message: 'Hammer deleted permanently' }));
+  });
+});

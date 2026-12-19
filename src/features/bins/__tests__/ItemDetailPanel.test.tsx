@@ -18,6 +18,10 @@ vi.mock('@/features/stock/useStockLists', () => ({
   useUnits: () => ({ units: [{ id: 'u1', name: 'can', abbreviation: 'can', item_count: 1 }] }),
   createCategory: vi.fn().mockResolvedValue({ id: 'c2', name: 'Tools' }),
 }));
+vi.mock('@/features/stock/crossLocation', () => ({
+  fetchProductOverview: vi.fn().mockResolvedValue({ product_id: 'p', name: 'x', locations: [] }),
+  setProductMinimum: vi.fn(),
+}));
 vi.mock('@/features/stock/itemActions', () => ({
   updateItemDetails: vi.fn().mockResolvedValue(undefined),
   fetchProductStock: vi.fn().mockResolvedValue({ total: 4, min_stock: 6 }),
@@ -122,5 +126,17 @@ describe('fieldsForKind', () => {
     expect(fieldsForKind('durable')).toMatchObject({ minQuantity: 1, tracksStock: false, minimumStock: false, expiry: false });
     expect(fieldsForKind('consumable')).toMatchObject({ minQuantity: 0, minimumStock: true, expiry: false });
     expect(fieldsForKind('perishable')).toMatchObject({ minimumStock: true, expiry: true });
+  });
+});
+
+describe('ItemDetailPanel expiry warning', () => {
+  it('warns instead of silently dropping the expiry date, and restores it on switching back', () => {
+    renderPanel({ id: 'm', name: 'Milk', quantity: 1, kind: 'perishable', expiry_date: '2027-01-10' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Durable' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('removes the expiry date (2027-01-10)');
+    fireEvent.click(screen.getByRole('radio', { name: 'Perishable' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText('Expiry date')).toHaveValue('2027-01-10');
   });
 });

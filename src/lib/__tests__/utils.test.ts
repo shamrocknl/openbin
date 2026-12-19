@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pluralize } from '@/lib/utils';
 
 describe('pluralize', () => {
@@ -13,5 +13,19 @@ describe('pluralize', () => {
   });
   it('uses explicit plural when provided', () => {
     expect(pluralize(2, 'child', 'children')).toBe('2 children');
+  });
+});
+
+describe('relativeTime with server timestamps', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('treats SQLite timestamps without a zone as UTC', async () => {
+    const { relativeTime, parseServerDate } = await import('../utils');
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-19T08:30:00Z'));
+    expect(parseServerDate('2026-12-19 08:10:00').toISOString()).toBe('2026-12-19T08:10:00.000Z');
+    expect(relativeTime('2026-12-19 08:10:00')).toBe('20m ago');
+    expect(relativeTime('2026-12-19T08:10:00.000Z')).toBe('20m ago');
+    expect(relativeTime('2026-12-19T09:10:00+01:00')).toBe('20m ago');
   });
 });

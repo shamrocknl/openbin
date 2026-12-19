@@ -12,8 +12,6 @@ import type { useQuickAdd } from './useQuickAdd';
 
 export type BinDetailTab = 'contents' | 'notes' | 'files' | 'information' | 'history';
 
-const STORAGE_KEY = 'openbin-detail-tab';
-
 const TAB_OPTIONS: OptionGroupOption<BinDetailTab>[] = [
   { key: 'contents', label: 'Contents' },
   { key: 'notes', label: 'Notes' },
@@ -21,20 +19,6 @@ const TAB_OPTIONS: OptionGroupOption<BinDetailTab>[] = [
   { key: 'information', label: 'Info' },
   { key: 'history', label: 'History' },
 ];
-
-function isTab(v: string | null): v is BinDetailTab {
-  return v === 'contents' || v === 'notes' || v === 'files' || v === 'information' || v === 'history';
-}
-
-function readInitialTab(): BinDetailTab {
-  if (typeof window === 'undefined') return 'contents';
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  // Remap legacy stored values so users with old localStorage don't land on a dead tab.
-  if (stored === 'appearance') return 'contents';
-  if (stored === 'photos' || stored === 'attachments') return 'files';
-  if (isTab(stored)) return stored;
-  return 'contents';
-}
 
 interface BinDetailTabsProps {
   bin: Bin;
@@ -69,17 +53,17 @@ export function BinDetailTabs({
   photos,
   checkouts,
 }: BinDetailTabsProps) {
-  const [tab, setTab] = useState<BinDetailTab>(() => readInitialTab());
+  const [tab, setTab] = useState<BinDetailTab>('contents');
   const tabsId = useId();
 
   const handleChange = useCallback((next: BinDetailTab) => {
     setTab(next);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // localStorage may be disabled (private mode, quota). Non-fatal.
-    }
   }, []);
+
+  // A bin always opens on Contents, also when moving from one bin to another.
+  useEffect(() => {
+    setTab('contents');
+  }, [bin.id]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

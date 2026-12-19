@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { LocationSelectList } from '@/features/locations/LocationSelectList';
 import { useLocationList } from '@/features/locations/useLocations';
 import { useAuth } from '@/lib/auth';
 import { BulkUpdateDialog } from '@/lib/bulk/BulkUpdateDialog';
+import { EMPTY_MOVE, type MoveChoice, MoveFields, moveChoiceValid } from './MoveFields';
 import { pluralizeBins } from './pluralizeBins';
-import { moveBin } from './useBins';
+import { moveBinsBulk } from './useBins';
 
 interface BulkLocationDialogProps {
   open: boolean;
@@ -17,12 +17,12 @@ export function BulkLocationDialog({ open, onOpenChange, binIds, onDone }: BulkL
   const { activeLocationId } = useAuth();
   const { locations } = useLocationList();
   const otherLocations = locations.filter((l) => l.id !== activeLocationId);
-  const [targetId, setTargetId] = useState<string | null>(null);
+  const [choice, setChoice] = useState<MoveChoice>(EMPTY_MOVE);
 
   async function apply(ids: string[]) {
-    if (!targetId) return;
-    await Promise.all(ids.map((id) => moveBin(id, targetId)));
-    setTargetId(null);
+    if (!moveChoiceValid(choice)) return;
+    await moveBinsBulk(ids, choice);
+    setChoice(EMPTY_MOVE);
   }
 
   return (
@@ -30,20 +30,15 @@ export function BulkLocationDialog({ open, onOpenChange, binIds, onDone }: BulkL
       open={open}
       onOpenChange={onOpenChange}
       title="Move to Location"
-      description={`Move ${pluralizeBins(binIds.length)} to another location.`}
+      description={`Move ${pluralizeBins(binIds.length)} to another location, or send them back home.`}
       selectedIds={binIds}
       onApply={apply}
       onApplied={onDone}
-      applyDisabled={!targetId}
-      applyLabel="Move"
+      applyDisabled={!moveChoiceValid(choice)}
+      applyLabel={choice.mode === 'home' ? 'Return home' : 'Move'}
       loadingLabel="Moving..."
     >
-      <LocationSelectList
-        locations={otherLocations}
-        value={targetId}
-        onChange={setTargetId}
-        emptyMessage="No other locations available."
-      />
+      <MoveFields value={choice} onChange={setChoice} locations={otherLocations} canReturnHome />
     </BulkUpdateDialog>
   );
 }

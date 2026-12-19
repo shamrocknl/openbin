@@ -111,6 +111,9 @@ const CheckoutsPage = lazyWithRetry(() =>
   import('@/features/checkouts/CheckoutsPage').then((m) => ({ default: m.CheckoutsPage }))
 );
 
+const TripPage = lazyWithRetry(() =>
+  import('@/features/trip/TripPage').then((m) => ({ default: m.TripPage }))
+);
 const ShoppingListPage = lazyWithRetry(() =>
   import('@/features/shopping-list/ShoppingListPage').then((m) => ({ default: m.ShoppingListPage }))
 );
@@ -436,6 +439,7 @@ export default function App() {
                 <Route path="/tags" element={<RouteWithBoundary><TagsPage /></RouteWithBoundary>} />
                 <Route path="/items" element={<RouteWithBoundary><ItemsPage /></RouteWithBoundary>} />
                 <Route path="/checkouts" element={<RouteWithBoundary><CheckoutsPage /></RouteWithBoundary>} />
+                <Route path="/trip/:locationId" element={<RouteWithBoundary><TripPage /></RouteWithBoundary>} />
                 <Route path="/shopping-list" element={<RouteWithBoundary><ShoppingListPage /></RouteWithBoundary>} />
                 <Route path="/locations" element={<RouteWithBoundary><AreasPage /></RouteWithBoundary>} />
                 <Route path="/trash" element={<Navigate to="/settings/trash" replace />} />
