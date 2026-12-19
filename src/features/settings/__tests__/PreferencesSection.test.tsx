@@ -40,15 +40,11 @@ vi.mock('@/lib/dashboardSettings', async () => {
     ...actual,
     useDashboardSettings: vi.fn(() => ({
       settings: {
-        showStats: true,
         showNeedsOrganizing: true,
         showSavedViews: true,
-        showPinnedBins: true,
-        showRecentlyScanned: true,
-        showCheckouts: true,
         showActivity: true,
-        showTimestamps: false,
-        recentBinsCount: 10,
+        showChecklist: true,
+        expiryDays: 14,
       },
       updateSettings: vi.fn(),
     })),

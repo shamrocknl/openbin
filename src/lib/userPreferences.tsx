@@ -2,16 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { apiFetch } from '@/lib/api';
 
 export interface UserPreferences {
-  dashboard_recent_bins_count: number;
   dashboard_show_checklist: boolean;
-  dashboard_show_stats: boolean;
   dashboard_show_needs_organizing: boolean;
   dashboard_show_saved_views: boolean;
-  dashboard_show_pinned_bins: boolean;
-  dashboard_show_recently_scanned: boolean;
-  dashboard_show_checkouts: boolean;
   dashboard_show_activity: boolean;
-  dashboard_show_timestamps: boolean;
+  /** Days ahead in which an expiry date counts as needing attention. */
+  dashboard_expiry_days: number;
   ai_enabled: boolean;
   onboarding_completed: boolean;
   onboarding_step: number;
@@ -32,16 +28,11 @@ export interface UserPreferences {
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
-  dashboard_recent_bins_count: 5,
   dashboard_show_checklist: true,
-  dashboard_show_stats: true,
   dashboard_show_needs_organizing: true,
   dashboard_show_saved_views: true,
-  dashboard_show_pinned_bins: true,
-  dashboard_show_recently_scanned: true,
-  dashboard_show_checkouts: true,
   dashboard_show_activity: true,
-  dashboard_show_timestamps: false,
+  dashboard_expiry_days: 14,
   ai_enabled: true,
   onboarding_completed: false,
   onboarding_step: 0,

@@ -7,6 +7,8 @@ export interface SpareElsewhere {
   spare: number;
   bin_id: string | null;
   bin_name: string | null;
+  /** The item to bring (the one with the largest quantity there). */
+  item_id: string | null;
 }
 
 async function memberLocations(userId: string): Promise<Array<{ id: string; name: string }>> {
@@ -58,7 +60,7 @@ export async function spareElsewhere(productId: string, locationId: string, user
     const spare = total - ((await getMinimum(productId, loc.id)) ?? 0);
     if (spare <= 0) continue;
     const top = (await binsWithProduct(productId, loc.id))[0];
-    spares.push({ location_id: loc.id, location_name: loc.name, spare, bin_id: top?.bin_id ?? null, bin_name: top?.bin_name ?? null });
+    spares.push({ location_id: loc.id, location_name: loc.name, spare, bin_id: top?.bin_id ?? null, bin_name: top?.bin_name ?? null, item_id: top?.item_id ?? null });
   }
   return spares;
 }

@@ -1,4 +1,4 @@
-import { BarChart3, Bookmark, ChevronRight, Inbox, MapPin, Package, Pin, Plane, Plus, Printer, QrCode, ScanLine, Sparkles } from 'lucide-react';
+import { Bookmark, MapPin, Package, Plane, Plus, Printer, QrCode, ScanLine, Sparkles } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -8,16 +8,11 @@ import { Crossfade } from '@/components/ui/crossfade';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { SearchInput } from '@/components/ui/search-input';
-import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
-import { BinCard } from '@/features/bins/BinCard';
 import { useBinCreateFromCapture } from '@/features/bins/useBinCreateFromCapture';
 import { buildViewSearchParams } from '@/features/bins/useBinSearchParams';
 import { useAllTags } from '@/features/bins/useBins';
-import { useBulkActions } from '@/features/bins/useBulkActions';
-import { useBulkDialogs } from '@/features/bins/useBulkDialogs';
-import { useLentBins } from '@/features/bins/useLentBins';
 import { DashboardChecklist } from '@/features/checklist/DashboardChecklist';
 import { useScanDialog } from '@/features/qrcode/ScanDialogContext';
 import { ScanMoveDialog } from '@/features/qrcode/ScanMoveDialog';
@@ -25,26 +20,22 @@ import { TourLauncher } from '@/features/tour/TourLauncher';
 import { getCommandInputRef } from '@/features/tour/TourProvider';
 import { useAiEnabled } from '@/lib/aiToggle';
 import { useAuth } from '@/lib/auth';
-import { useBulkSelection } from '@/lib/bulk/useBulkSelection';
 import { useDashboardSettings } from '@/lib/dashboardSettings';
 import { deleteView, useSavedViews } from '@/lib/savedViews';
 import { useTerminology } from '@/lib/terminology';
 import { useDebounce } from '@/lib/useDebounce';
 import { usePermissions } from '@/lib/usePermissions';
 import { usePlan } from '@/lib/usePlan';
-import { useUserPreferences } from '@/lib/userPreferences';
-import { cn, getErrorMessage } from '@/lib/utils';
-import { DashboardActivityFeed } from './DashboardActivityFeed';
-import { DashboardAwayBins } from './DashboardAwayBins';
-import { DashboardBinReminders } from './DashboardBinReminders';
+import { getErrorMessage } from '@/lib/utils';
+import { DashboardAttentionBlock } from './DashboardAttentionBlock';
 import { DashboardDialogs } from './DashboardDialogs';
-import { DashboardLentBins } from './DashboardLentBins';
-import { DashboardOpenCheckouts } from './DashboardOpenCheckouts';
-import { DashboardRecentScans } from './DashboardRecentScans';
+import { LocationPills, LocationTiles, OrganizeBanner } from './DashboardHeaderBlocks';
+import { DashboardOnTheMoveBlock, DashboardTripsBlock } from './DashboardMoveBlocks';
 import { DashboardSettingsMenu } from './DashboardSettingsMenu';
+import { DashboardActivityBlock, DashboardShoppingBlock } from './DashboardShoppingActivity';
 import { DashboardSkeleton } from './DashboardSkeleton';
-import { SectionHeader, StatCard } from './DashboardWidgets';
-import { useDashboard } from './useDashboard';
+import { SectionHeader } from './DashboardWidgets';
+import { type ActivityFilter, useDashboardSummary } from './useDashboardSummary';
 
 const UpgradeDialog = __EE__
   ? lazy(() => import('@/ee/UpgradeDialog').then(m => ({ default: m.UpgradeDialog })))
@@ -54,15 +45,12 @@ export function DashboardPage() {
   const t = useTerminology();
   const navigate = useNavigate();
   const { activeLocationId } = useAuth();
-  const { lent } = useLentBins(activeLocationId);
   const { openScanDialog } = useScanDialog();
   const { aiEnabled, aiGated } = useAiEnabled();
   const { isGated, isSelfHosted } = usePlan();
   const aiAvailable = aiEnabled && (isSelfHosted || !isGated('ai'));
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const { showToast } = useToast();
-  const { totalBins, totalItems, totalAreas, needsOrganizing, checkouts, checkoutCount, recentlyScanned, scanTimeMap, pinnedBins, isLoading } =
-    useDashboard();
   const { settings: dashSettings, updateSettings: updateDashSettings, resetSettings: resetDashSettings } = useDashboardSettings();
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
@@ -70,16 +58,14 @@ export function DashboardPage() {
   const { createOpen, setCreateOpen, createInitialPhotos, createInitialGroups, onCreateInitialPhotosConsumed } =
     useBinCreateFromCapture();
 
-  const { preferences } = useUserPreferences();
-  const { isAdmin, canWrite, canCreateBin } = usePermissions();
+  const { canWrite, canCreateBin } = usePermissions();
   const [scanMoveOpen, setScanMoveOpen] = useState(false);
   const allTags = useAllTags();
-  const bulk = useBulkDialogs();
-  const { selectedIds, selectable, toggleSelect, clearSelection } = useBulkSelection({
-    items: pinnedBins,
-    resetDeps: [activeLocationId],
-  });
-  const { bulkDelete, bulkPinToggle, bulkDuplicate, pinLabel, isBusy } = useBulkActions(pinnedBins, selectedIds, clearSelection, showToast, t);
+  // The dashboard always opens on All locations; the pills and tiles narrow it for this visit only.
+  const [scope, setScope] = useState<string | null>(null);
+  const [activityFilter, setActivityFilter] = useState<ActivityFilter>('moves');
+  const { summary, isLoading, error } = useDashboardSummary(scope, dashSettings.expiryDays, activityFilter);
+  const totalBins = summary ? summary.locations.reduce((sum, l) => sum + l.bins, 0) : 0;
 
   useEffect(() => {
     if (debouncedSearch.trim()) {
@@ -109,15 +95,6 @@ export function DashboardPage() {
     );
   }
 
-  const anySectionVisible =
-    (dashSettings.showNeedsOrganizing && needsOrganizing > 0) ||
-    (dashSettings.showSavedViews && savedViews.length > 0) ||
-    (dashSettings.showPinnedBins && pinnedBins.length > 0) ||
-    (dashSettings.showActivity && !!activeLocationId) ||
-    dashSettings.showStats ||
-    (dashSettings.showCheckouts && checkoutCount > 0) ||
-    (dashSettings.showRecentlyScanned && recentlyScanned.length > 0);
-
   return (
     <div className="page-content-wide">
       <PageHeader
@@ -126,7 +103,7 @@ export function DashboardPage() {
           <div className="row">
             <div className="flex items-center gap-1">
               <TourLauncher tourId="highlights" />
-              <DashboardSettingsMenu settings={dashSettings} onUpdate={updateDashSettings} onReset={resetDashSettings} terminology={t} />
+              <DashboardSettingsMenu settings={dashSettings} onUpdate={updateDashSettings} onReset={resetDashSettings} />
               <Tooltip content="Scan QR code" side="bottom">
                 <Button
                   onClick={() => openScanDialog()}
@@ -195,10 +172,14 @@ export function DashboardPage() {
         containerClassName="flex-1"
       />
 
-      <Crossfade
-        isLoading={isLoading}
-        skeleton={<DashboardSkeleton settings={dashSettings} />}
-      >
+      <div className="flex flex-col gap-2">
+        <p className="text-[13px] text-[var(--text-tertiary)]" data-testid="dashboard-date">{summary?.today ?? new Date().toISOString().slice(0, 10)}</p>
+        {summary && <LocationPills tiles={summary.locations} scope={scope} onChange={setScope} />}
+      </div>
+
+      <Crossfade isLoading={isLoading && !summary} skeleton={<DashboardSkeleton />}>
+        {error && !summary && <p className="text-[13px] text-[var(--color-warning)]">{error}</p>}
+
         {dashSettings.showChecklist && (
           <DashboardChecklist
             totalBins={totalBins}
@@ -207,145 +188,46 @@ export function DashboardPage() {
           />
         )}
 
-        {dashSettings.showNeedsOrganizing && needsOrganizing > 0 && (
-          <button
-            type="button"
-            onClick={() => navigate('/bins?needs_organizing=true')}
-            className="rounded-[var(--radius-md)] bg-[var(--color-warning-soft)] px-4 py-3 row-spread hover:brightness-[0.97] transition-colors duration-150"
-          >
-            <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-[var(--radius-xl)] bg-[var(--color-warning)]/15 flex items-center justify-center">
-                <Inbox className="h-[18px] w-[18px] text-[var(--color-warning)]" />
-              </div>
-              <div className="text-left">
-                <p className="text-[15px] font-semibold text-[var(--text-primary)]">
-                  {needsOrganizing} {needsOrganizing !== 1 ? t.bins : t.bin} need{needsOrganizing === 1 ? 's' : ''} organizing
-                </p>
-                <p className="text-[12px] text-[var(--text-tertiary)]">No tags, area, or items</p>
-              </div>
-            </div>
-            <ChevronRight className="h-4 w-4 text-[var(--color-warning)] opacity-60" />
-          </button>
+        {summary && dashSettings.showNeedsOrganizing && <OrganizeBanner organize={summary.organize} />}
+
+        {dashSettings.showSavedViews && savedViews.length > 0 && (
+          <section aria-labelledby="dash-saved-views" className="flex flex-col gap-2 min-w-0">
+            <SectionHeader id="dash-saved-views" icon={Bookmark} title="Saved searches" />
+            <SavedViewChips
+              views={savedViews}
+              onApply={(view) => {
+                const qs = buildViewSearchParams(view);
+                navigate(qs ? `/bins?${qs}` : '/bins');
+              }}
+              onDelete={(viewId) => {
+                deleteView(viewId).catch((err) => {
+                  showToast({ message: getErrorMessage(err, 'Failed to delete saved view'), variant: 'error' });
+                });
+              }}
+            />
+          </section>
         )}
 
-        {/*
-          Mobile order: 1 overview · 2 saved · 3 pinned · 4 checkouts · 5 activity · 6 recent scans.
-          (Needs-organizing banner sits above the grid and always renders first when present.)
-          Wrappers use `display: contents` on mobile so sections participate directly in the outer grid;
-          on `lg:` they become real 2:1 columns with natural DOM order restored.
-        */}
-        <div className={cn('grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-start', selectable && 'pb-16')} data-tour="dashboard-overview">
-          <div className="contents lg:col-span-2 lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
-            {dashSettings.showSavedViews && savedViews.length > 0 && (
-              <section aria-labelledby="dash-saved-views" className="flex flex-col gap-2 order-2 lg:order-none min-w-0">
-                <SectionHeader id="dash-saved-views" icon={Bookmark} title="Saved searches" />
-                <SavedViewChips
-                  views={savedViews}
-                  onApply={(view) => {
-                    const qs = buildViewSearchParams(view);
-                    navigate(qs ? `/bins?${qs}` : '/bins');
-                  }}
-                  onDelete={(viewId) => {
-                    deleteView(viewId).catch((err) => {
-                      showToast({ message: getErrorMessage(err, 'Failed to delete saved view'), variant: 'error' });
-                    });
-                  }}
-                />
-              </section>
-            )}
+        {summary && totalBins > 0 && (
+          <>
+            <LocationTiles tiles={summary.locations} scope={scope} onChange={setScope} />
 
-            {dashSettings.showPinnedBins && pinnedBins.length > 0 && (
-              <section aria-labelledby="dash-pinned" className="flex flex-col gap-2 order-3 lg:order-none min-w-0">
-                <SectionHeader
-                  id="dash-pinned"
-                  icon={Pin}
-                  title="Pinned"
-                  action={{ label: `All ${t.Bins}`, onClick: () => navigate('/bins?pinned=true') }}
-                />
-                <div className="flex gap-3 overflow-x-auto scrollbar-hide -mx-1 px-1 py-1 snap-x snap-mandatory">
-                  {pinnedBins.map((bin, i) => (
-                    <div
-                      key={bin.id}
-                      className="shrink-0 w-[clamp(220px,70vw,260px)] snap-start animate-card-stagger"
-                      style={{ '--stagger-index': i } as React.CSSProperties}
-                    >
-                      <BinCard bin={bin} index={i} selectable={selectable} selected={selectedIds.has(bin.id)} onSelect={toggleSelect} />
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {dashSettings.showActivity && isAdmin && (
-              <div className="order-5 lg:order-none min-w-0">
-                <DashboardActivityFeed showTimestamps={dashSettings.showTimestamps} />
-              </div>
-            )}
-          </div>
-
-          <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
-            {dashSettings.showStats && (
-              <section aria-labelledby="dash-stats" className="flex flex-col gap-2 order-1 lg:order-none min-w-0">
-                <SectionHeader id="dash-stats" icon={BarChart3} title="Overview" />
-                <div className="grid grid-cols-2 gap-3">
-                  <StatCard
-                    label={`Total ${t.Bins}`}
-                    value={totalBins}
-                    onClick={() => navigate('/bins')}
-                  />
-                  <StatCard
-                    label={t.Areas}
-                    value={totalAreas}
-                    onClick={() => navigate('/locations')}
-                  />
-                  <StatCard
-                    label="Items"
-                    value={totalItems}
-                    onClick={() => navigate('/items')}
-                  />
-                  <StatCard
-                    label="Checked out"
-                    value={checkoutCount + lent.length}
-                    variant={checkoutCount + lent.length > 0 ? 'warning' : 'default'}
-                    onClick={() => navigate('/checkouts')}
-                  />
-                </div>
-              </section>
-            )}
-
-            <div className="order-4 lg:order-none min-w-0 empty:hidden">
-              <DashboardAwayBins locationId={activeLocationId} />
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:items-start" data-testid="row-attention">
+              <DashboardAttentionBlock rows={summary.attention.rows} total={summary.attention.total} canWrite={canWrite} />
+              <DashboardShoppingBlock rows={summary.shopping} />
             </div>
 
-            <div className="order-4 lg:order-none min-w-0 empty:hidden">
-              <DashboardLentBins locationId={activeLocationId} canWrite={canWrite} />
+            <div className={`grid grid-cols-1 gap-4 lg:items-start ${dashSettings.showActivity ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`} data-testid="row-moves">
+              <DashboardTripsBlock trips={summary.trips} />
+              <DashboardOnTheMoveBlock rows={summary.on_the_move.rows} total={summary.on_the_move.total} canWrite={canWrite} />
+              {dashSettings.showActivity && (
+                <DashboardActivityBlock rows={summary.activity.rows} filter={activityFilter} onFilter={setActivityFilter} />
+              )}
             </div>
+          </>
+        )}
 
-            <div className="order-4 lg:order-none min-w-0 empty:hidden">
-              <DashboardBinReminders locationId={activeLocationId} canWrite={canWrite} />
-            </div>
-
-            {dashSettings.showCheckouts && checkouts.length > 0 && (
-              <div className="order-4 lg:order-none min-w-0">
-                <DashboardOpenCheckouts checkouts={checkouts} showTimestamps={dashSettings.showTimestamps} />
-              </div>
-            )}
-
-            {dashSettings.showRecentlyScanned && recentlyScanned.length > 0 && (
-              <div className="order-6 lg:order-none min-w-0">
-                <DashboardRecentScans
-                  bins={recentlyScanned}
-                  scanTimeMap={scanTimeMap}
-                  limit={dashSettings.recentBinsCount}
-                  showTimestamps={dashSettings.showTimestamps}
-                />
-              </div>
-            )}
-
-          </div>
-        </div>
-
-        {totalBins === 0 && (
+        {summary && totalBins === 0 && (
           <div className="flex flex-col items-center justify-center gap-6 py-16">
             <div className="h-20 w-20 rounded-[var(--radius-xl)] bg-[var(--accent)]/10 flex items-center justify-center">
               <Package aria-hidden className="h-10 w-10 text-[var(--accent)] opacity-80" />
@@ -376,43 +258,6 @@ export function DashboardPage() {
             </div>
           </div>
         )}
-
-        {totalBins > 0 && !anySectionVisible && (
-          <div className="flex flex-col items-center justify-center gap-4 py-6 text-[var(--text-tertiary)]">
-            <div className="text-center space-y-1.5">
-              <p className="text-[17px] font-semibold text-[var(--text-secondary)]">Your dashboard is empty</p>
-              <p className="text-[13px]">Turn on sections to see your data</p>
-            </div>
-            <div className="w-full max-w-xs space-y-1">
-              {([
-                { key: 'showStats' as const, label: 'Stats' },
-                { key: 'showNeedsOrganizing' as const, label: 'Needs Organizing' },
-                { key: 'showSavedViews' as const, label: 'Saved searches' },
-                { key: 'showPinnedBins' as const, label: `Pinned ${t.Bins}` },
-                { key: 'showRecentlyScanned' as const, label: 'Recent scans' },
-                { key: 'showCheckouts' as const, label: 'Checked out' },
-                { key: 'showActivity' as const, label: 'Activity' },
-              ]).map(({ key, label }) => (
-                <div key={key} className="flex items-center justify-between py-2 px-3 rounded-[var(--radius-md)]">
-                  <span className="text-[14px] text-[var(--text-primary)]">{label}</span>
-                  <Switch
-                    checked={dashSettings[key]}
-                    onCheckedChange={(checked) => updateDashSettings({ [key]: checked })}
-                  />
-                </div>
-              ))}
-              {preferences.checklist_eligible && (
-                <div className="flex items-center justify-between py-2 px-3 rounded-[var(--radius-md)]">
-                  <span className="text-[14px] text-[var(--text-primary)]">Onboarding checklist</span>
-                  <Switch
-                    checked={dashSettings.showChecklist}
-                    onCheckedChange={(checked) => updateDashSettings({ showChecklist: checked })}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-        )}
       </Crossfade>
 
       {scanMoveOpen && <ScanMoveDialog open onOpenChange={setScanMoveOpen} />}
@@ -421,10 +266,7 @@ export function DashboardPage() {
         createInitialPhotos={createInitialPhotos}
         createInitialGroups={createInitialGroups}
         onCreateInitialPhotosConsumed={onCreateInitialPhotosConsumed}
-        bulk={bulk} selectedIds={selectedIds} clearSelection={clearSelection}
-        allTags={allTags} selectable={selectable} isAdmin={isAdmin} canWrite={canWrite}
-        bulkDelete={bulkDelete} bulkPinToggle={bulkPinToggle} bulkDuplicate={bulkDuplicate}
-        pinLabel={pinLabel} isBusy={isBusy} bins={pinnedBins} t={t}
+        allTags={allTags}
       />
 
       {__EE__ && (

@@ -1,7 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DashboardBinReminders } from '@/features/dashboard/DashboardBinReminders';
 import type { Bin } from '@/types';
 import { describeItemEvent } from '../BinDetailHistoryTab';
 import { LentBanner, ReminderCard } from '../BinStatusBanners';
@@ -11,7 +9,6 @@ import { isLentOverdue, parseSeasonReminder, reminderWhen } from '../lendAndRemi
 const returnLentBin = vi.fn().mockResolvedValue(undefined);
 const saveSeasonReminder = vi.fn().mockResolvedValue(undefined);
 const moveBin = vi.fn().mockResolvedValue(undefined);
-const due = vi.hoisted(() => ({ value: [] as unknown[] }));
 
 vi.mock('@/components/ui/toast', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/features/areas/AreaPicker', () => ({ AreaPicker: () => <div>areas</div> }));
@@ -22,7 +19,6 @@ vi.mock('../lendAndReminder', async (orig) => ({
   saveSeasonReminder: (...a: unknown[]) => saveSeasonReminder(...a),
 }));
 vi.mock('../useBins', () => ({ moveBin: (...a: unknown[]) => moveBin(...a) }));
-vi.mock('../useLentBins', () => ({ useDueReminders: () => ({ reminders: due.value, isLoading: false }) }));
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -85,14 +81,5 @@ describe('season reminders', () => {
     expect(parseSeasonReminder('nonsense')).toBeNull();
     expect(parseSeasonReminder(null)).toBeNull();
     expect(reminderWhen({ month: 11, day: 1 })).toBe('from November');
-  });
-
-  it('moves the bin temporarily from the dashboard with one tap', async () => {
-    due.value = [{ ...bin, reminder: { message: 'Christmas to the living room', month: 11, day: 1, targetLocationId: 'home', targetAreaId: 'a1' }, target_location_name: 'Home', target_area_name: 'Living room' }];
-    render(<MemoryRouter><DashboardBinReminders locationId="home" canWrite /></MemoryRouter>);
-    expect(screen.getByText('Christmas to the living room')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
-    await waitFor(() => expect(moveBin).toHaveBeenCalledWith('b1', { mode: 'temporary', locationId: 'home', areaId: 'a1' }));
-    due.value = [];
   });
 });
