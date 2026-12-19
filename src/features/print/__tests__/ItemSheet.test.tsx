@@ -5,9 +5,9 @@ import { ItemSheet } from '../ItemSheet';
 import { DEFAULT_ITEM_LIST_OPTIONS, DEFAULT_QR_STYLE } from '../usePrintSettings';
 
 vi.mock('../itemSheetQr', () => ({
-  generateItemSheetQrMap: vi.fn(async (binIds: string[]) => {
+  generateItemSheetQrMap: vi.fn(async (refs: { id: string }[]) => {
     const map = new Map<string, string>();
-    for (const id of binIds) map.set(id, `data:image/png;base64,${id}`);
+    for (const { id } of refs) map.set(id, `data:image/png;base64,${id}`);
     return map;
   }),
 }));

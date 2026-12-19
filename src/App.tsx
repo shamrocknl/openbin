@@ -22,6 +22,9 @@ initQrConfig();
 const BinListPage = lazyWithRetry(() =>
   import('@/features/bins/BinListPage').then((m) => ({ default: m.BinListPage }))
 );
+const BinCodeRedirectPage = lazyWithRetry(() =>
+  import('@/features/bins/BinCodeRedirectPage').then((m) => ({ default: m.BinCodeRedirectPage }))
+);
 const BinDetailPage = lazyWithRetry(() =>
   import('@/features/bins/BinDetailPage').then((m) => ({ default: m.BinDetailPage }))
 );
@@ -434,6 +437,7 @@ export default function App() {
                 <Route path="/" element={<RouteWithBoundary><DashboardPage /></RouteWithBoundary>} />
                 <Route path="/bins" element={<RouteWithBoundary><BinListPage /></RouteWithBoundary>} />
                 <Route path="/bin/:id" element={<RouteWithBoundary><BinDetailPage /></RouteWithBoundary>} />
+                <Route path="/b/:code" element={<RouteWithBoundary><BinCodeRedirectPage /></RouteWithBoundary>} />
                 <Route path="/scan" element={<ScanRedirect />} />
                 <Route path="/print" element={<RouteWithBoundary><PrintPage /></RouteWithBoundary>} />
                 <Route path="/settings" element={<RouteWithBoundary><SettingsLayout /></RouteWithBoundary>}>

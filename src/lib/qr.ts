@@ -2,6 +2,24 @@ import { getBinQrPayload } from './constants';
 
 export const BIN_URL_REGEX = /(?:openbin:\/\/bin\/|https?:\/\/[^/]+(?:\/[^/]+)*\/bin\/)([\w-]{4,36})(?:[/?#]|$)/i;
 
+/** The HTTPS format: <base>/b/<short code>. */
+export const BIN_CODE_URL_REGEX = /^https?:\/\/[^/\s]+(?:\/[^/\s]+)*\/b\/([A-Za-z0-9]{4,12})(?:[/?#]|$)/i;
+
+export type ParsedBinLink = { type: 'id'; value: string } | { type: 'code'; value: string };
+
+/**
+ * Read a scanned or pasted bin link. Accepts the HTTPS label format
+ * (<base>/b/<code>), the old openbin://bin/<id> labels, and <base>/bin/<id> links.
+ */
+export function parseBinLink(text: string): ParsedBinLink | null {
+  const trimmed = text.trim();
+  const byCode = trimmed.match(BIN_CODE_URL_REGEX);
+  if (byCode) return { type: 'code', value: byCode[1].toUpperCase() };
+  const byId = trimmed.match(BIN_URL_REGEX);
+  if (byId) return { type: 'id', value: byId[1] };
+  return null;
+}
+
 export const BIN_CODE_REGEX = /^[A-Z0-9]{6}$/;
 
 export interface QRColorOptions {
@@ -55,19 +73,25 @@ export async function rawQrToDataURL(raw: Blob | ArrayBuffer | Buffer): Promise<
 
 const cache = makeLruCache();
 
+/** What a QR needs to know about a bin: the id keys results, the short code goes into the link. */
+export interface QrBinRef {
+  id: string;
+  short_code: string;
+}
+
 export async function generateQRDataURL(
-  binId: string,
+  bin: QrBinRef,
   size: number = 256,
   colors?: QRColorOptions,
 ): Promise<string> {
   const dark = colors?.dark ?? '#000000';
   const light = colors?.light ?? '#ffffff';
-  const key = `${binId}:${size}:${dark}:${light}`;
+  const payload = getBinQrPayload(bin.short_code);
+  const key = `${payload}:${size}:${dark}:${light}`;
   const cached = cache.get(key);
   if (cached) return cached;
 
   const Ctor = await getQRCodeStyling();
-  const payload = getBinQrPayload(binId);
   const qr = new Ctor({
     width: size,
     height: size,
@@ -90,7 +114,7 @@ export async function generateQRDataURL(
  * Returns a Map<binId, dataUrl>.
  */
 export async function batchGenerateQRDataURLs(
-  binIds: string[],
+  bins: QrBinRef[],
   size: number = 256,
   concurrency: number = 6,
   colorsByBinId?: Map<string, QRColorOptions>,
@@ -99,16 +123,16 @@ export async function batchGenerateQRDataURLs(
   let idx = 0;
 
   async function worker() {
-    while (idx < binIds.length) {
+    while (idx < bins.length) {
       const i = idx++;
-      const binId = binIds[i];
-      const dataUrl = await generateQRDataURL(binId, size, colorsByBinId?.get(binId));
-      results.set(binId, dataUrl);
+      const bin = bins[i];
+      const dataUrl = await generateQRDataURL(bin, size, colorsByBinId?.get(bin.id));
+      results.set(bin.id, dataUrl);
     }
   }
 
   const workers = Array.from(
-    { length: Math.min(concurrency, binIds.length) },
+    { length: Math.min(concurrency, bins.length) },
     () => worker()
   );
   await Promise.all(workers);

@@ -7,7 +7,7 @@ import { lookupBinByCodeSafe, moveBin } from '@/features/bins/useBins';
 import { useLocationList } from '@/features/locations/useLocations';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { BIN_URL_REGEX } from '@/lib/qr';
+import { parseBinLink } from '@/lib/qr';
 import { useTerminology } from '@/lib/terminology';
 import { haptic } from '@/lib/utils';
 import type { Bin } from '@/types';
@@ -65,14 +65,16 @@ export function ScanMoveDialog({ open, onOpenChange }: ScanMoveDialogProps) {
 
   const handleScan = useCallback(
     async (text: string) => {
-      const match = text.match(BIN_URL_REGEX);
-      if (!match || busy.current) return;
-      const binId = match[1];
+      const link = parseBinLink(text);
+      if (!link || busy.current) return;
+      const binId = link.value;
       if (seen.current.has(binId)) return;
       seen.current.add(binId);
       busy.current = true;
       try {
-        await moveOne(await apiFetch<Bin>(`/api/bins/${binId}`));
+        const bin = link.type === 'code' ? (await lookupBinByCodeSafe(link.value)).bin : await apiFetch<Bin>(`/api/bins/${binId}`);
+        if (!bin) throw new Error('not found');
+        await moveOne(bin);
       } catch {
         seen.current.delete(binId);
       } finally {
@@ -89,10 +91,10 @@ export function ScanMoveDialog({ open, onOpenChange }: ScanMoveDialogProps) {
     setCodeError('');
     busy.current = true;
     try {
-      const link = text.match(BIN_URL_REGEX);
-      const bin = link
-        ? await apiFetch<Bin>(`/api/bins/${link[1]}`)
-        : (await lookupBinByCodeSafe(text)).bin;
+      const link = parseBinLink(text);
+      const bin = link?.type === 'id'
+        ? await apiFetch<Bin>(`/api/bins/${link.value}`)
+        : (await lookupBinByCodeSafe(link ? link.value : text)).bin;
       if (!bin) {
         setCodeError(`No ${t.bin} found with that code`);
         return;

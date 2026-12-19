@@ -12,12 +12,17 @@ vi.mock('qr-code-styling', () => {
   };
 });
 
+const qrConfig = vi.hoisted(() => ({ value: { qrPayloadMode: 'app' } as { qrPayloadMode: string; publicBaseUrl?: string } }));
+
 vi.mock('@/lib/qrConfig', () => ({
-  getQrConfig: () => ({ qrPayloadMode: 'app' }),
+  getQrConfig: () => qrConfig.value,
   initQrConfig: vi.fn(),
 }));
 
-import { BIN_URL_REGEX, batchGenerateQRDataURLs, generateQRDataURL } from '@/lib/qr';
+import { buildBinQrPayload } from '@/lib/constants';
+import { BIN_URL_REGEX, batchGenerateQRDataURLs, generateQRDataURL, parseBinLink } from '@/lib/qr';
+
+const ref = (id: string, short_code = 'ABCDEF') => ({ id, short_code });
 
 describe('generateQRDataURL', () => {
   beforeEach(() => {
@@ -27,20 +32,31 @@ describe('generateQRDataURL', () => {
   });
 
   it('returns a data URL string', async () => {
-    const result = await generateQRDataURL('unique-bin-1');
+    const result = await generateQRDataURL(ref('unique-bin-1'));
     expect(result).toMatch(/^data:/);
   });
 
-  it('encodes the openbin:// URI as QR payload in app mode', async () => {
+  it('encodes the page origin link when PUBLIC_BASE_URL is unset', async () => {
+    qrConfig.value = { qrPayloadMode: 'app' };
     ctorSpy.mockClear();
-    await generateQRDataURL('ABCDEF', 128);
+    await generateQRDataURL(ref('x1', 'ABCDEF'), 128);
     expect(ctorSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ data: 'openbin://bin/ABCDEF' }),
+      expect.objectContaining({ data: `${window.location.origin}/b/ABCDEF` }),
     );
   });
 
+  it('encodes PUBLIC_BASE_URL when the server provides it', async () => {
+    qrConfig.value = { qrPayloadMode: 'app', publicBaseUrl: 'https://bins.example.com' };
+    ctorSpy.mockClear();
+    await generateQRDataURL(ref('x2', 'QWERTY'), 128);
+    expect(ctorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ data: 'https://bins.example.com/b/QWERTY' }),
+    );
+    qrConfig.value = { qrPayloadMode: 'app' };
+  });
+
   it('caches results and avoids redundant generation calls', async () => {
-    const binId = 'cache-test-bin';
+    const binId = ref('cache-test-bin', 'CACHE1');
     ctorSpy.mockClear();
 
     const first = await generateQRDataURL(binId, 128);
@@ -60,7 +76,7 @@ describe('batchGenerateQRDataURLs', () => {
 
   it('returns a Map with all binIds', async () => {
     const ids = ['batch-a', 'batch-b', 'batch-c'];
-    const results = await batchGenerateQRDataURLs(ids, 128);
+    const results = await batchGenerateQRDataURLs(ids.map((id) => ref(id)), 128);
 
     expect(results).toBeInstanceOf(Map);
     expect(results.size).toBe(3);
@@ -72,7 +88,7 @@ describe('batchGenerateQRDataURLs', () => {
 
   it('handles more binIds than concurrency limit', async () => {
     const ids = Array.from({ length: 10 }, (_, i) => `concurrent-${i}`);
-    const results = await batchGenerateQRDataURLs(ids, 128, 3);
+    const results = await batchGenerateQRDataURLs(ids.map((id) => ref(id)), 128, 3);
 
     expect(results.size).toBe(10);
     for (const id of ids) {
@@ -137,5 +153,36 @@ describe('BIN_URL_REGEX', () => {
     const match = 'https://example.com/bin/ABCDEF?ref=qr'.match(BIN_URL_REGEX);
     expect(match).not.toBeNull();
     expect(match?.[1]).toBe('ABCDEF');
+  });
+});
+
+describe('buildBinQrPayload', () => {
+  it('uses PUBLIC_BASE_URL and trims trailing slashes', () => {
+    expect(buildBinQrPayload('ABC123', 'https://bins.example.com/', 'http://localhost')).toBe('https://bins.example.com/b/ABC123');
+  });
+
+  it('falls back to the app origin when PUBLIC_BASE_URL is unset', () => {
+    expect(buildBinQrPayload('ABC123', undefined, 'https://app.local')).toBe('https://app.local/b/ABC123');
+    expect(buildBinQrPayload('ABC123', null, 'https://app.local')).toBe('https://app.local/b/ABC123');
+  });
+});
+
+describe('parseBinLink', () => {
+  it('reads the HTTPS label format', () => {
+    expect(parseBinLink('https://bins.example.com/b/abc123')).toEqual({ type: 'code', value: 'ABC123' });
+    expect(parseBinLink('https://example.com/sub/path/b/ABC123?x=1')).toEqual({ type: 'code', value: 'ABC123' });
+  });
+
+  it('still reads labels already printed with openbin://', () => {
+    expect(parseBinLink('openbin://bin/3f2a9c1e-1111-2222-3333-444455556666')).toEqual({ type: 'id', value: '3f2a9c1e-1111-2222-3333-444455556666' });
+  });
+
+  it('reads a <base>/bin/<id> link', () => {
+    expect(parseBinLink('https://example.com/bin/ABCDEF')).toEqual({ type: 'id', value: 'ABCDEF' });
+  });
+
+  it('rejects anything else', () => {
+    expect(parseBinLink('hello')).toBeNull();
+    expect(parseBinLink('https://example.com/other/ABC123')).toBeNull();
   });
 });

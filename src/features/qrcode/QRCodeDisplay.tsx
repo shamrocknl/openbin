@@ -15,8 +15,8 @@ export function QRCodeDisplay({ binId, size = 200, shortCode, colors, containerS
   const [dataUrl, setDataUrl] = useState<string>('');
 
   useEffect(() => {
-    generateQRDataURL(binId, size, colors).then(setDataUrl);
-  }, [binId, size, colors?.dark, colors?.light]);
+    generateQRDataURL({ id: binId, short_code: shortCode ?? binId }, size, colors).then(setDataUrl);
+  }, [binId, shortCode, size, colors?.dark, colors?.light]);
 
   if (!dataUrl) return null;
 

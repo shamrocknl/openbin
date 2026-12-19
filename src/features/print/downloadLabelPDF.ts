@@ -26,9 +26,9 @@ export async function downloadLabelPDF(params: DownloadLabelPDFParams): Promise<
     qrMap = new Map();
   } else if (!isDefaultQrStyle(qrStyle)) {
     const { batchGenerateStyledQRDataURLs } = await import('@/lib/styledQr');
-    qrMap = await batchGenerateStyledQRDataURLs(bins.map((b) => b.id), qrPixelSize, qrStyle as QrStyleOptions, colorMap);
+    qrMap = await batchGenerateStyledQRDataURLs(bins.map((b) => ({ id: b.id, short_code: b.short_code })), qrPixelSize, qrStyle as QrStyleOptions, colorMap);
   } else {
-    qrMap = await batchGenerateQRDataURLs(bins.map((b) => b.id), qrPixelSize, undefined, colorMap);
+    qrMap = await batchGenerateQRDataURLs(bins.map((b) => ({ id: b.id, short_code: b.short_code })), qrPixelSize, undefined, colorMap);
   }
 
   // 2. Render icon PNGs (if showIcon enabled)

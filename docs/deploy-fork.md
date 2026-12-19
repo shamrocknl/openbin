@@ -29,6 +29,8 @@ Do not merge `upstream/main` wholesale: the data model has diverged (see `docs/s
 
 Keep the existing `env_file`, `environment` and `networks` lines of the service as they are.
 
+Set `PUBLIC_BASE_URL=https://bins.rouwhorst.com` in the service environment (or `/opt/.env`). QR codes and printed labels then encode `https://bins.rouwhorst.com/b/<code>`, which any phone camera opens. Labels printed earlier (`openbin://...`) keep working in the in-app scanner.
+
 ## Rebuild
 
 ```sh

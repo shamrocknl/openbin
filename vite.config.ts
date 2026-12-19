@@ -23,6 +23,10 @@ export default defineConfig({
         theme_color: '#000000',
         background_color: '#000000',
         display: 'standalone',
+        // Installed Android PWAs open links under this scope (e.g. printed QR labels at /b/<code>).
+        scope: '/',
+        id: '/',
+        handle_links: 'preferred',
         orientation: 'portrait',
         icons: [
           {

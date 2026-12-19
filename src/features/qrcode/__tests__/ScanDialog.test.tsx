@@ -14,10 +14,6 @@ vi.mock('@/lib/api', () => ({
   },
 }));
 
-vi.mock('@/lib/qr', () => ({
-  BIN_URL_REGEX: /\/bin\/([A-Za-z0-9]+)/,
-}));
-
 vi.mock('@/features/bins/useBins', () => ({
   lookupBinByCodeSafe: vi.fn(),
 }));
@@ -51,6 +47,12 @@ vi.mock('@/features/qrcode/Html5QrcodePlugin', () => ({
     <div data-testid="qr-scanner">
       <button type="button" onClick={() => onScanSuccess('https://app.openbin.app/bin/ABC123')} data-testid="scan-valid">
         Scan Valid
+      </button>
+      <button type="button" onClick={() => onScanSuccess('https://bins.example.com/b/abc123')} data-testid="scan-code-link">
+        Scan HTTPS label
+      </button>
+      <button type="button" onClick={() => onScanSuccess('openbin://bin/3f2a9c1e-1111-2222-3333-444455556666')} data-testid="scan-old-label">
+        Scan old label
       </button>
       <button type="button" onClick={() => onScanSuccess('https://example.com/random')} data-testid="scan-invalid">
         Scan Invalid
@@ -136,6 +138,38 @@ describe('ScanDialog', () => {
     await waitFor(() => {
       expect(screen.getByText('Bin Not Found')).toBeTruthy();
     });
+  });
+
+  it('opens a bin from the HTTPS label format by looking up its short code', async () => {
+    mockLookup.mockResolvedValue({ bin: { id: 'bin-uuid-1', short_code: 'ABC123' } as never, status: 'found' });
+    mockApiFetch.mockResolvedValue({});
+    const { onOpenChange } = renderDialog();
+
+    fireEvent.click(screen.getByTestId('scan-code-link'));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(mockLookup).toHaveBeenCalledWith('ABC123');
+    expect(mockApiFetch).toHaveBeenCalledWith('/api/bins/bin-uuid-1');
+  });
+
+  it('still opens a bin from an old openbin:// label', async () => {
+    mockApiFetch.mockResolvedValue({});
+    const { onOpenChange } = renderDialog();
+
+    fireEvent.click(screen.getByTestId('scan-old-label'));
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(mockLookup).not.toHaveBeenCalled();
+    expect(mockApiFetch).toHaveBeenCalledWith('/api/bins/3f2a9c1e-1111-2222-3333-444455556666');
+  });
+
+  it('shows not found for an unknown short code from a label', async () => {
+    mockLookup.mockResolvedValue({ bin: null, status: 'not_found' });
+    renderDialog();
+
+    fireEvent.click(screen.getByTestId('scan-code-link'));
+
+    await waitFor(() => expect(screen.getByText('Bin Not Found')).toBeTruthy());
   });
 
   it('renders manual lookup input', () => {

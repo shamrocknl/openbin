@@ -46,7 +46,7 @@ export function ItemSheet({
     }
     let cancelled = false;
     setLoading(true);
-    generateItemSheetQrMap(bins.map((b) => b.id), QR_PIXEL_SIZE, qrStyle)
+    generateItemSheetQrMap(bins.map((b) => ({ id: b.id, short_code: b.short_code })), QR_PIXEL_SIZE, qrStyle)
       .then((result) => {
         if (!cancelled) {
           setQrMap(result);

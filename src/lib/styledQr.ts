@@ -1,6 +1,6 @@
 import type { QrStyleOptions } from '@/features/print/usePrintSettings';
 import { getBinQrPayload } from './constants';
-import { getQRCodeStyling, makeLruCache, type QRColorOptions, rawQrToDataURL } from './qr';
+import { getQRCodeStyling, makeLruCache, type QRColorOptions, type QrBinRef, rawQrToDataURL } from './qr';
 
 const cache = makeLruCache();
 
@@ -9,17 +9,17 @@ function styleHash(style: QrStyleOptions, colorOverride?: QRColorOptions): strin
 }
 
 export async function generateStyledQRDataURL(
-  binId: string,
+  bin: QrBinRef,
   size: number,
   style: QrStyleOptions,
   colorOverride?: QRColorOptions,
 ): Promise<string> {
-  const key = `${binId}:${size}:${styleHash(style, colorOverride)}`;
+  const payload = getBinQrPayload(bin.short_code);
+  const key = `${payload}:${size}:${styleHash(style, colorOverride)}`;
   const cached = cache.get(key);
   if (cached) return cached;
 
   const Ctor = await getQRCodeStyling();
-  const payload = getBinQrPayload(binId);
 
   const bgColor = colorOverride?.light ?? '#ffffff';
   const errorCorrectionLevel = style.errorCorrection;
@@ -82,7 +82,7 @@ export async function generateStyledQRDataURL(
  * Returns a Map<binId, dataUrl>.
  */
 export async function batchGenerateStyledQRDataURLs(
-  binIds: string[],
+  bins: QrBinRef[],
   size: number,
   style: QrStyleOptions,
   colorsByBinId?: Map<string, QRColorOptions>,
@@ -92,16 +92,16 @@ export async function batchGenerateStyledQRDataURLs(
   let idx = 0;
 
   async function worker() {
-    while (idx < binIds.length) {
+    while (idx < bins.length) {
       const i = idx++;
-      const binId = binIds[i];
-      const dataUrl = await generateStyledQRDataURL(binId, size, style, colorsByBinId?.get(binId));
-      results.set(binId, dataUrl);
+      const bin = bins[i];
+      const dataUrl = await generateStyledQRDataURL(bin, size, style, colorsByBinId?.get(bin.id));
+      results.set(bin.id, dataUrl);
     }
   }
 
   const workers = Array.from(
-    { length: Math.min(concurrency, binIds.length) },
+    { length: Math.min(concurrency, bins.length) },
     () => worker(),
   );
   await Promise.all(workers);

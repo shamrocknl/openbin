@@ -9,6 +9,8 @@ services:
     environment:
       DATABASE_PATH: /data/openbin.db
       PHOTO_STORAGE_PATH: /data/photos
+      # Address printed into QR codes and labels (<PUBLIC_BASE_URL>/b/<code>). Unset: the address the app is opened from.
+      # PUBLIC_BASE_URL: https://bins.example.com
     volumes:
       - api_data:/data
     # Dymo LabelWriter on USB: uncomment the lines below so the container can see the printer,

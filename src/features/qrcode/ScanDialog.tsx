@@ -11,7 +11,7 @@ import { lookupBinByCodeSafe } from '@/features/bins/useBins';
 import { recordScan } from '@/features/dashboard/scanHistory';
 import { recordBinUsage } from '@/features/usage/recordBinUsage';
 import { ApiError, apiFetch } from '@/lib/api';
-import { BIN_URL_REGEX } from '@/lib/qr';
+import { parseBinLink } from '@/lib/qr';
 import { useTerminology } from '@/lib/terminology';
 import { haptic } from '@/lib/utils';
 import { Html5QrcodePlugin } from './Html5QrcodePlugin';
@@ -79,12 +79,28 @@ export function ScanDialog({ open, onOpenChange }: ScanDialogProps) {
 
   const handleScan = useCallback(
     async (decodedText: string) => {
-      const match = decodedText.match(BIN_URL_REGEX);
-      if (match) {
-        const binId = match[1];
+      const link = parseBinLink(decodedText);
+      if (link) {
         haptic();
         setScanning(false);
+        let binId = link.value;
         try {
+          if (link.type === 'code') {
+            const found = await lookupBinByCodeSafe(link.value);
+            if (found.status === 'deleted') {
+              setScanErrorType('deleted');
+              return;
+            }
+            if (found.status === 'forbidden') {
+              setScanErrorType('forbidden');
+              return;
+            }
+            if (!found.bin) {
+              setUnknownId(link.value);
+              return;
+            }
+            binId = found.bin.id;
+          }
           await apiFetch(`/api/bins/${binId}`);
           recordScan(binId);
           recordBinUsage(binId, 'scan');
