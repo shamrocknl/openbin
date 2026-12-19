@@ -31,7 +31,7 @@ const { updateItemDetails } = await import('@/features/stock/itemActions');
 const { createCategory } = await import('@/features/stock/useStockLists');
 const { apiFetch } = await import('@/lib/api');
 const { fetchProductStock } = await import('@/features/stock/itemActions');
-const { fetchProductOverview } = await import('@/features/stock/crossLocation');
+const { fetchProductOverview, setProductMinimum } = await import('@/features/stock/crossLocation');
 
 const drill: BinItem = { id: 'd', name: 'Drill', quantity: 1, kind: 'durable', notes: 'Cordless' };
 
@@ -133,6 +133,24 @@ describe('ItemDetailPanel minimum stock and expiry', () => {
     expect(document.querySelector('#min-zeeland')).toBeNull();
     fireEvent.change(screen.getByLabelText('Minimum stock'), { target: { value: '2' } });
     expect(screen.getByText(/Minimum here: 2/)).toBeInTheDocument();
+  });
+
+  it('one Save stores the minimum of this location and of the other location', async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({ location_id: 'zeeland', items: [] });
+    vi.mocked(fetchProductOverview).mockResolvedValueOnce({
+      product_id: 'p',
+      name: 'Pasta',
+      locations: [
+        { location_id: 'zeeland', location_name: 'Zeeland', total: 2, min_stock: 1, bins: [] },
+        { location_id: 'home', location_name: 'Home', total: 5, min_stock: 1, bins: [] },
+      ],
+    });
+    renderPanel({ ...pasta, product_id: 'prod1', min_stock: 1 });
+    fireEvent.change(await screen.findByLabelText('Minimum', { selector: '#min-home' }), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Minimum stock'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(updateItemDetails).toHaveBeenCalledWith('bin1', 'p', expect.objectContaining({ minStock: 5 })));
+    expect(setProductMinimum).toHaveBeenCalledWith('prod1', 'home', 3);
   });
 
   it('lets an owner without an account be typed in', async () => {

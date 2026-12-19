@@ -1,13 +1,23 @@
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { fetchProductOverview, type ProductLocationRow, setProductMinimum } from '@/features/stock/crossLocation';
 
-/** The product at every location: bins, quantity, and the minimum per location (editable). */
-export function ProductEverywhere({ productId, currentLocationId, currentMinimum }: { productId: string; currentLocationId?: string | null; /** The value of the "Minimum stock" field above; it is the only place to edit this location's minimum. */ currentMinimum?: string }) {
+/** Store every pending minimum typed in the Everywhere list (location id -> text; empty removes it). */
+export async function saveMinimumDrafts(productId: string, drafts: Record<string, string>): Promise<void> {
+  for (const [locationId, raw] of Object.entries(drafts)) {
+    const text = raw.trim();
+    await setProductMinimum(productId, locationId, text === '' ? null : Number.parseInt(text, 10));
+  }
+}
+
+/**
+ * The product at every location: bins, quantity, and the minimum per location (editable).
+ * Edits are only collected here and reported through onDraftsChange: the item panel's one Save stores
+ * them together with the item (see saveMinimumDrafts).
+ */
+export function ProductEverywhere({ productId, currentLocationId, currentMinimum, onDraftsChange }: { productId: string; currentLocationId?: string | null; /** The value of the "Minimum stock" field above; it is the only place to edit this location's minimum. */ currentMinimum?: string; onDraftsChange?: (drafts: Record<string, string>) => void }) {
   const [rows, setRows] = useState<ProductLocationRow[] | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -19,17 +29,10 @@ export function ProductEverywhere({ productId, currentLocationId, currentMinimum
 
   if (!rows || rows.length < 2) return null;
 
-  async function save(row: ProductLocationRow) {
-    const raw = (drafts[row.location_id] ?? '').trim();
-    setSaving(row.location_id);
-    try {
-      await setProductMinimum(productId, row.location_id, raw === '' ? null : Number.parseInt(raw, 10));
-      const fresh = await fetchProductOverview(productId);
-      setRows(fresh.locations);
-      setDrafts((d) => { const { [row.location_id]: _gone, ...rest } = d; return rest; });
-    } finally {
-      setSaving(null);
-    }
+  function edit(locationId: string, value: string) {
+    const next = { ...drafts, [locationId]: value };
+    setDrafts(next);
+    onDraftsChange?.(next);
   }
 
   return (
@@ -60,11 +63,8 @@ export function ProductEverywhere({ productId, currentLocationId, currentMinimum
                   inputMode="numeric"
                   className="w-20 h-8"
                   value={shown}
-                  onChange={(e) => setDrafts((d) => ({ ...d, [row.location_id]: e.target.value.replace(/[^0-9]/g, '') }))}
+                  onChange={(e) => edit(row.location_id, e.target.value.replace(/[^0-9]/g, ''))}
                 />
-                {draft !== undefined && (
-                  <Button size="sm" disabled={saving === row.location_id} onClick={() => void save(row)}>Save</Button>
-                )}
               </div>
               )}
             </li>

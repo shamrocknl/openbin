@@ -17,7 +17,7 @@ import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { getErrorMessage } from '@/lib/utils';
 import type { Bin, BinItem, ItemKind } from '@/types';
-import { ProductEverywhere } from './ProductEverywhere';
+import { ProductEverywhere, saveMinimumDrafts } from './ProductEverywhere';
 
 const KIND_OPTIONS = [
   { key: 'durable' as const, label: 'Durable' },
@@ -74,6 +74,8 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
   const [newCategory, setNewCategory] = useState<string | null>(null);
   const [expiry, setExpiry] = useState('');
   const [minStock, setMinStock] = useState('');
+  // Minimums typed for the other locations in the Everywhere list; stored by the one Save
+  const [otherMinimums, setOtherMinimums] = useState<Record<string, string>>({});
   const [stockNow, setStockNow] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -92,6 +94,7 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
       setPhotoId(item.photo_id ?? null);
       setExpiry(item.expiry_date ?? '');
       setMinStock(item.min_stock != null ? String(item.min_stock) : '');
+      setOtherMinimums({});
       setStockNow(null);
       setPickingPhoto(false);
       setNewCategory(null);
@@ -150,6 +153,10 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
     if (!item || !valid || busy) return;
     setBusy(true);
     try {
+      // Other locations first: the item's own minimum (below) is the last word for the bin's location
+      if (fields.minimumStock && productId && Object.keys(otherMinimums).length > 0) {
+        await saveMinimumDrafts(productId, otherMinimums);
+      }
       await updateItemDetails(binId, item.id, {
         name: name.trim(),
         quantity,
@@ -307,7 +314,7 @@ export function ItemDetailPanel({ open, onOpenChange, binId, item }: ItemDetailP
               <Input id="item-min" inputMode="numeric" className="w-28" value={minStock} onChange={(e) => setMinStock(e.target.value.replace(/[^0-9]/g, ''))} />
             </FormField>
           )}
-          {fields.minimumStock && productId && <ProductEverywhere productId={productId} currentLocationId={binLocationId} currentMinimum={minStock} />}
+          {fields.minimumStock && productId && <ProductEverywhere productId={productId} currentLocationId={binLocationId} currentMinimum={minStock} onDraftsChange={setOtherMinimums} />}
           {!fields.expiry && expiry && (
             <p role="alert" className="rounded-[var(--radius-sm)] bg-[var(--bg-input)] px-3 py-2 text-[13px] text-amber-600 dark:text-amber-400">
               Saving as {kind} removes the expiry date ({expiry}). Switch back to Perishable to keep it.
