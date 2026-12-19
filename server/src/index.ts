@@ -43,6 +43,7 @@ import { binSharesRoutes } from './routes/binShares.js';
 import binsRoutes from './routes/bins/index.js';
 import binUsageRoutes from './routes/binUsage.js';
 import customFieldsRoutes from './routes/customFields.js';
+import { dashboardSummaryRouter } from './routes/dashboardSummary.js';
 import { dymoPrintRoutes } from './routes/dymoPrint.js';
 import exportRoutes from './routes/export/index.js';
 import { globalSearchRouter } from './routes/globalSearch.js';
@@ -242,6 +243,7 @@ export function createApp(opts?: { mountEeRoutes?: (app: express.Express) => voi
   app.use('/api/bin-types', binTypesRoutes);
   app.use('/api/products', productsRoutes);
   app.use('/api/search', globalSearchRouter);
+  app.use('/api/dashboard', dashboardSummaryRouter);
   app.use('/api/print-settings', printSettingsRoutes);
   app.use('/api/print/dymo', dymoPrintRoutes);
   app.use('/api/user-preferences', userPreferencesRoutes);
