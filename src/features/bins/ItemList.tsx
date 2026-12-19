@@ -6,13 +6,14 @@ import { type SortDirection, SortHeader } from '@/components/ui/sort-header';
 import { useToast } from '@/components/ui/toast';
 import { checkoutItem, returnItem } from '@/features/checkouts/useCheckouts';
 import { addItemsToShoppingList, removeFromShoppingList } from '@/features/shopping-list/useShoppingList';
+import { setBringToLocation } from '@/features/stock/crossLocation';
 import { expirySummary } from '@/features/stock/expiry';
 import { consumeItem, markItemUsedUp, moveItem, removeItem, restockItem, restoreItem, updateItemsKindCategory } from '@/features/stock/itemActions';
 import { unitLabel, useCategories, useUnits } from '@/features/stock/useStockLists';
 import { Events, notify } from '@/lib/eventBus';
 import { cn } from '@/lib/utils';
 import type { BinItem, ItemCheckout, ItemKind } from '@/types';
-import { DeleteItemDialog, ItemAmountDialog, MoveItemDialog } from './ItemActionDialogs';
+import { BringTripHost, DeleteItemDialog, ItemAmountDialog, MoveItemDialog } from './ItemActionDialogs';
 import { ItemBulkDialog } from './ItemBulkDialog';
 import { ItemDetailPanel } from './ItemDetailPanel';
 import { ItemListCheckoutRow } from './ItemListCheckoutRow';
@@ -61,6 +62,7 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
   const [amountDialog, setAmountDialog] = useState<{ itemId: string; mode: 'use' | 'restock' } | null>(null);
   const [moveItemId, setMoveItemId] = useState<string | null>(null);
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
+  const [bringItemId, setBringItemId] = useState<string | null>(null);
   const [editItemId, setEditItemId] = useState<string | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -488,6 +490,7 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
   }
 
   const amountItem = amountDialog ? effectiveItems.find((i) => i.id === amountDialog.itemId) : undefined;
+  const bringItemRow = bringItemId ? effectiveItems.find((i) => i.id === bringItemId) : undefined;
   const deleteItemRow = deleteItemId ? effectiveItems.find((i) => i.id === deleteItemId) : undefined;
   const moveItemRow = moveItemId ? effectiveItems.find((i) => i.id === moveItemId) : undefined;
   const editItemRow = editItemId ? effectiveItems.find((i) => i.id === editItemId) : undefined;
@@ -635,6 +638,7 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
                           onAddToList: binId ? () => handleAddToListOnly(item.id) : undefined,
                           onCheckout: binId && kind === 'durable' ? () => handleCheckout(item.id) : undefined,
                           onMove: binId ? () => setMoveItemId(item.id) : undefined,
+                          onBring: binId ? () => setBringItemId(item.id) : undefined,
                           onEdit: binId ? () => setEditItemId(item.id) : undefined,
                           onDelete: () => (binId ? setDeleteItemId(item.id) : handleDelete(item.id)),
                         }}
@@ -682,6 +686,17 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
               ? handleRestock(amountDialog.itemId, amount, expiry)
               : handleUse(amountDialog?.itemId ?? '', amount))}
           />
+          {bringItemRow && (
+            <BringTripHost
+              itemName={bringItemRow.name}
+              current={bringItemRow.bring_to_location_id ?? null}
+              onClose={() => setBringItemId(null)}
+              onConfirm={async (locationId) => {
+                await setBringToLocation(binId, bringItemRow.id, locationId);
+                patchLocal(bringItemRow.id, { bring_to_location_id: locationId });
+              }}
+            />
+          )}
           <DeleteItemDialog
             open={deleteItemRow != null}
             onOpenChange={(v) => { if (!v) setDeleteItemId(null); }}

@@ -17,7 +17,7 @@ export function DashboardAwayBins({ locationId }: { locationId: string }) {
 
   return (
     <section aria-labelledby="dash-away" className="flex flex-col gap-2">
-      <SectionHeader id="dash-away" icon={Plane} title={`Away from home (${data.length})`} />
+      <SectionHeader id="dash-away" icon={Plane} title={`Away from home (${data.length})`} action={{ label: 'Trip list', onClick: () => navigate(`/trip/${locationId}`) }} />
       <div className={cn(flatCard, 'p-2')}>
         <ul className="flex flex-col">
           {data.slice(0, 5).map((bin) => (

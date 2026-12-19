@@ -1,5 +1,6 @@
 import { Check, Share2, ShoppingCart, X } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { BinIconBadge } from '@/components/ui/bin-icon-badge';
 import { Button } from '@/components/ui/button';
 import { Crossfade } from '@/components/ui/crossfade';
@@ -24,7 +25,7 @@ import { cn } from '@/lib/utils';
 import type { ShoppingListEntry } from '@/types';
 import { AddShoppingItem } from './AddShoppingItem';
 import { PurchaseDialog } from './PurchaseDialog';
-import { groupByCategory, shoppingListText } from './shoppingText';
+import { groupByCategory, shoppingListText, spareText } from './shoppingText';
 import {
   markAsBought,
   type PurchaseInput,
@@ -126,6 +127,11 @@ export function ShoppingListPage() {
       />
 
       <div className="flex flex-wrap items-center gap-2 mb-3">
+        {shownLocation && locations.length > 1 && (
+          <Link to={`/trip/${shownLocation}`} className="text-[13px] text-[var(--accent)] underline">
+            Going to {locations.find((l) => l.id === shownLocation)?.name}? Trip list
+          </Link>
+        )}
         {locations.length > 1 && (
           <fieldset className="flex flex-wrap gap-1 border-0 p-0 m-0">
             <legend className="sr-only">Location</legend>
@@ -269,6 +275,11 @@ export function ShoppingListPage() {
                         {[shownLocation == null ? entry.location_name : null, entry.source === 'automatic' ? 'Below minimum' : null].filter(Boolean).join(' · ')}
                       </span>
                     ) : null}
+                    {entry.spare_elsewhere && entry.spare_elsewhere.length > 0 && (
+                      <span className="block truncate text-[12px] text-[var(--accent)]" data-testid="spare-hint">
+                        {spareText(entry.spare_elsewhere)}
+                      </span>
+                    )}
                   </div>
                   <div
                     className={cn(

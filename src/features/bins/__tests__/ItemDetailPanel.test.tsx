@@ -18,6 +18,10 @@ vi.mock('@/features/stock/useStockLists', () => ({
   useUnits: () => ({ units: [{ id: 'u1', name: 'can', abbreviation: 'can', item_count: 1 }] }),
   createCategory: vi.fn().mockResolvedValue({ id: 'c2', name: 'Tools' }),
 }));
+vi.mock('@/features/stock/crossLocation', () => ({
+  fetchProductOverview: vi.fn().mockResolvedValue({ product_id: 'p', name: 'x', locations: [] }),
+  setProductMinimum: vi.fn(),
+}));
 vi.mock('@/features/stock/itemActions', () => ({
   updateItemDetails: vi.fn().mockResolvedValue(undefined),
   fetchProductStock: vi.fn().mockResolvedValue({ total: 4, min_stock: 6 }),

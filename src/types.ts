@@ -528,6 +528,8 @@ export interface ShoppingListEntry {
   source?: 'manual' | 'used_up' | 'automatic';
   target_bin_id?: string | null;
   target_bin_name?: string | null;
+  /** Stock above the minimum at the user's other locations. */
+  spare_elsewhere?: { location_id: string; location_name: string; spare: number; bin_id: string | null; bin_name: string | null }[];
   category_id?: string | null;
   category_name?: string | null;
   unit_name?: string | null;

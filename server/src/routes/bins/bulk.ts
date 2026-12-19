@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { d, query, withTransaction } from '../../db.js';
+import { d, query, } from '../../db.js';
 import { asyncHandler } from '../../lib/asyncHandler.js';
-import { getMemberRole, requireAdmin, requireMemberOrAbove, verifyAreaInLocation, verifyBinAccess, verifyLocationMembership } from '../../lib/binAccess.js';
+import { requireMemberOrAbove, verifyAreaInLocation, verifyBinAccess, verifyLocationMembership } from '../../lib/binAccess.js';
 import { type MoveResult, moveBin } from '../../lib/binMove.js';
 import { BIN_SELECT_COLS, fetchBinById } from '../../lib/binQueries.js';
 import { insertBinWithItems } from '../../lib/binUpdateHelpers.js';
