@@ -1,4 +1,4 @@
-import { Boxes, ClipboardList, LayoutDashboard, ListChecks, LogOut, MapPin, Package, PackageSearch, PanelLeftClose, PanelLeftOpen, Printer, ScanLine, Settings, ShoppingCart, Tags } from
+import { Boxes, ClipboardList, LayoutDashboard, ListChecks, LogOut, MapPin, Package, PackageSearch, PanelLeftClose, PanelLeftOpen, Printer, ScanLine, Search, Settings, ShoppingCart, Tags } from
   'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { BrandIcon } from '@/components/BrandIcon';
@@ -28,6 +28,7 @@ type NavItem = { path: string; label: string; icon: React.ComponentType<{ classN
 
 const manageItems: NavItem[] = [
   { path: '/locations', label: 'Locations', icon: MapPin, termKey: 'Locations' },
+  { path: '/search', label: 'Search all', icon: Search },
   { path: '/items', label: 'Items', icon: ClipboardList },
   { path: '/checkouts', label: 'Checked Out', icon: PackageSearch },
   { path: '/shopping-list', label: 'Shopping List', icon: ShoppingCart },
