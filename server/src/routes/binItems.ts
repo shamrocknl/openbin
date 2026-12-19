@@ -160,13 +160,14 @@ router.post('/:id/items', asyncHandler(async (req, res) => {
   res.status(201).json({ items: newItems });
 }));
 
-// DELETE /api/bins/:id/items/:itemId — permanently delete an item (entered by mistake; no history)
+// DELETE /api/bins/:id/items/:itemId — permanently delete an item and its history entries
 router.delete('/:id/items/:itemId', asyncHandler(async (req, res) => {
   const { id, itemId } = req.params;
 
   const access = await verifyBinEditAccess(id, req.user!.id);
   const item = await getItem(id, itemId);
 
+  await query('DELETE FROM bin_item_events WHERE item_id = $1', [itemId]);
   await query('DELETE FROM bin_items WHERE id = $1 AND bin_id = $2', [itemId, id]);
   await touchBin(id);
 

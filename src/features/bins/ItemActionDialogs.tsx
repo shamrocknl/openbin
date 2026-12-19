@@ -148,3 +148,46 @@ export function MoveItemDialog({ open, onOpenChange, binId, itemName, onConfirm 
     </Dialog>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Delete… — permanent, with confirmation
+// ---------------------------------------------------------------------------
+
+interface DeleteItemDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  itemName: string;
+  onConfirm: () => Promise<void> | void;
+}
+
+export function DeleteItemDialog({ open, onOpenChange, itemName, onConfirm }: DeleteItemDialogProps) {
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onConfirm();
+      onOpenChange(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Delete {itemName} permanently?</DialogTitle>
+          <DialogDescription>
+            The item and its history are removed for good. This cannot be undone. Use Remove to keep the history.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+          <Button variant="destructive" onClick={submit} disabled={busy}>Delete permanently</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

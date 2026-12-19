@@ -12,7 +12,7 @@ import { unitLabel, useCategories, useUnits } from '@/features/stock/useStockLis
 import { Events, notify } from '@/lib/eventBus';
 import { cn } from '@/lib/utils';
 import type { BinItem, ItemCheckout, ItemKind } from '@/types';
-import { ItemAmountDialog, MoveItemDialog } from './ItemActionDialogs';
+import { DeleteItemDialog, ItemAmountDialog, MoveItemDialog } from './ItemActionDialogs';
 import { ItemBulkDialog } from './ItemBulkDialog';
 import { ItemDetailPanel } from './ItemDetailPanel';
 import { ItemListCheckoutRow } from './ItemListCheckoutRow';
@@ -60,6 +60,7 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
   const unitById = useMemo(() => new Map(units.map((u) => [u.id, u])), [units]);
   const [amountDialog, setAmountDialog] = useState<{ itemId: string; mode: 'use' | 'restock' } | null>(null);
   const [moveItemId, setMoveItemId] = useState<string | null>(null);
+  const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
   const [editItemId, setEditItemId] = useState<string | null>(null);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -355,6 +356,18 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
     }
   }
 
+  async function handleDeletePermanently(itemId: string) {
+    if (!binId) return;
+    const item = localItems.find((i) => i.id === itemId);
+    try {
+      await removeItemFromBin(binId, itemId);
+      setLocalItems((prev) => prev.filter((i) => i.id !== itemId));
+      showToast({ message: `${item?.name ?? 'Item'} deleted permanently` });
+    } catch {
+      showToast({ message: 'Failed to delete item', variant: 'error' });
+    }
+  }
+
   async function handleRemoveKeepHistory(itemId: string) {
     if (!binId) return;
     const item = localItems.find((i) => i.id === itemId);
@@ -475,6 +488,7 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
   }
 
   const amountItem = amountDialog ? effectiveItems.find((i) => i.id === amountDialog.itemId) : undefined;
+  const deleteItemRow = deleteItemId ? effectiveItems.find((i) => i.id === deleteItemId) : undefined;
   const moveItemRow = moveItemId ? effectiveItems.find((i) => i.id === moveItemId) : undefined;
   const editItemRow = editItemId ? effectiveItems.find((i) => i.id === editItemId) : undefined;
 
@@ -622,7 +636,7 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
                           onCheckout: binId && kind === 'durable' ? () => handleCheckout(item.id) : undefined,
                           onMove: binId ? () => setMoveItemId(item.id) : undefined,
                           onEdit: binId ? () => setEditItemId(item.id) : undefined,
-                          onDelete: () => handleDelete(item.id),
+                          onDelete: () => (binId ? setDeleteItemId(item.id) : handleDelete(item.id)),
                         }}
                       />
                     );
@@ -667,6 +681,12 @@ export function ItemList({ items, binId, readOnly, hideWhenEmpty, hideHeader, ch
             onConfirm={(amount, expiry) => (amountDialog?.mode === 'restock'
               ? handleRestock(amountDialog.itemId, amount, expiry)
               : handleUse(amountDialog?.itemId ?? '', amount))}
+          />
+          <DeleteItemDialog
+            open={deleteItemRow != null}
+            onOpenChange={(v) => { if (!v) setDeleteItemId(null); }}
+            itemName={deleteItemRow?.name ?? ''}
+            onConfirm={() => handleDeletePermanently(deleteItemRow?.id ?? '')}
           />
           <MoveItemDialog
             open={moveItemRow != null}
