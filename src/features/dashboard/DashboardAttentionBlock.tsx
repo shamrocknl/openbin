@@ -149,7 +149,7 @@ function useParts(canWrite: boolean) {
           actions: canWrite && (
             <Button
               size="sm"
-              onClick={() => void run('move', () => moveBin(row.bin_id, { mode: 'temporary', locationId: row.target_location_id, areaId: row.target_area_id }), `${row.bin_code} moved to ${row.target_area_name || row.target_location_name}`)}
+              onClick={() => void run('move', () => moveBin(row.bin_id, { mode: 'permanent', locationId: row.target_location_id, areaId: row.target_area_id }), `${row.bin_code} moved to ${row.target_area_name || row.target_location_name}`)}
             >
               Move
             </Button>

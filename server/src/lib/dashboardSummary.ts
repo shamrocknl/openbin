@@ -262,7 +262,8 @@ export async function buildDashboardSummary(opts: SummaryOptions) {
     tiles.push({
       id: l.id, name: l.name,
       bins: Number(bins.rows[0].n), areas: Number(areas.rows[0].n), items: Number(items.rows[0].n),
-      needs_attention: attentionAll.filter((r) => r.tile_location_id === l.id).length,
+      // Same rule as the list when this location is selected: it is the source, destination or home
+      needs_attention: attentionAll.filter((r) => (r.locations ?? [r.location_id]).includes(l.id)).length,
       away: away.filter((r) => r.home_location_id === l.id && r.location_id !== l.id).length,
       below_minimum: belowMin.filter((r) => r.location_id === l.id).length,
       visiting: Number(visiting.rows[0].n),

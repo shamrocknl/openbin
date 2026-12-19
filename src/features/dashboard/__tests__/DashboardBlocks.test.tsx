@@ -106,7 +106,7 @@ describe('DashboardAttentionBlock', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Used up' }));
     await waitFor(() => expect(fns.markItemUsedUp).toHaveBeenCalledWith('b1', 'i1'));
     fireEvent.click(screen.getByRole('button', { name: 'Move' }));
-    await waitFor(() => expect(fns.moveBin).toHaveBeenCalledWith('b1', { mode: 'temporary', locationId: 'zee', areaId: null }));
+    await waitFor(() => expect(fns.moveBin).toHaveBeenCalledWith('b1', { mode: 'permanent', locationId: 'zee', areaId: null }));
   });
 
   it('shows no action buttons to a viewer, and rows open the bin', () => {
