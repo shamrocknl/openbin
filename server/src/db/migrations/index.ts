@@ -22,6 +22,7 @@ import { locationMinimums } from './0021_location_minimums.js';
 import { itemExpiry } from './0022_item_expiry.js';
 import { shoppingListStock } from './0023_shopping_list_stock.js';
 import { binHome } from './0024_bin_home.js';
+import { itemBring } from './0025_item_bring.js';
 import type { Migration } from './types.js';
 
 /**
@@ -53,4 +54,5 @@ export const migrations: Migration[] = [
   itemExpiry,
   shoppingListStock,
   binHome,
+  itemBring,
 ];

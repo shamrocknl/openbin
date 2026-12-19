@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { generateUuid, query, withTransaction } from '../db.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { requireMemberOrAbove, verifyBinAccess } from '../lib/binAccess.js';
+import { type SpareElsewhere, spareElsewhere } from '../lib/crossLocation.js';
 import { NotFoundError, ValidationError } from '../lib/httpErrors.js';
 import { recordItemEvent } from '../lib/itemEvents.js';
 import { defaultKindForBin, normalizeExpiryDate } from '../lib/itemFields.js';
@@ -193,7 +194,16 @@ async function listEntries(locationIds: string[], userId: string) {
     created_by: r.created_by,
     created_by_name: r.created_by_name ?? '',
     created_at: r.created_at,
+    spare_elsewhere: [] as SpareElsewhere[],
   }));
+}
+
+/** Add a hint to entries for products that sit above their minimum at another location. */
+async function withSpare<T extends { product_id: string | null; location_id: string; spare_elsewhere: SpareElsewhere[] }>(rows: T[], userId: string): Promise<T[]> {
+  for (const row of rows) {
+    if (row.product_id) row.spare_elsewhere = await spareElsewhere(row.product_id, row.location_id, userId);
+  }
+  return rows;
 }
 
 // GET /api/locations/:locationId/shopping-list
@@ -205,7 +215,7 @@ locationShoppingListRouter.get(
     const userId = req.user!.id;
     // Entries for products below their minimum are brought up to date whenever the list is read.
     await syncLocationShopping(locationId, userId);
-    const rows = await listEntries([locationId], userId);
+    const rows = await withSpare(await listEntries([locationId], userId), userId);
     res.json({ results: rows, count: rows.length });
   }),
 );
@@ -222,7 +232,7 @@ shoppingListRouter.get('/', asyncHandler(async (req, res) => {
   let ids = mine.rows.map((r) => r.location_id);
   if (filter) ids = ids.filter((l) => l === filter);
   for (const locationId of ids) await syncLocationShopping(locationId, userId);
-  const rows = await listEntries(ids, userId);
+  const rows = await withSpare(await listEntries(ids, userId), userId);
   res.json({ results: rows, count: rows.length });
 }));
 

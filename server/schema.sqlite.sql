@@ -133,6 +133,7 @@ CREATE TABLE IF NOT EXISTS bin_items (
   photo_id   TEXT,
   product_id TEXT,
   expiry_date TEXT,
+  bring_to_location_id TEXT,
   position   INTEGER NOT NULL DEFAULT 0,
   deleted_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),

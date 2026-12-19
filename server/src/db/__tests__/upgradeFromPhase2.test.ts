@@ -19,6 +19,7 @@ describe('starting on a database from before Phase 3', () => {
     db.exec(schema);
     db.exec(POST_MIGRATION_INDEXES);
     for (const col of ['home_location_id', 'home_area_id', 'back_by_date']) db.exec(`ALTER TABLE bins DROP COLUMN ${col}`);
+    db.exec('ALTER TABLE bin_items DROP COLUMN bring_to_location_id');
     db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY NOT NULL, applied_at TEXT NOT NULL DEFAULT (datetime('now')))");
     for (const m of migrations) {
       if (!/^00(2[4-9]|[3-9]\d)_/.test(m.name)) db.prepare('INSERT INTO schema_migrations (name) VALUES (?)').run(m.name);
@@ -31,5 +32,6 @@ describe('starting on a database from before Phase 3', () => {
 
     const row = db.prepare('SELECT home_location_id, home_area_id, back_by_date FROM bins WHERE id = ?').get('b1');
     expect(row).toEqual({ home_location_id: null, home_area_id: null, back_by_date: null });
+    expect(() => db.prepare('SELECT bring_to_location_id FROM bin_items').all()).not.toThrow();
   });
 });

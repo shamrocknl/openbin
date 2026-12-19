@@ -103,6 +103,8 @@ export interface BinItem {
   product_id?: string | null;
   /** YYYY-MM-DD, perishable items only. */
   expiry_date?: string | null;
+  /** Location this item should be brought to on the next trip. */
+  bring_to_location_id?: string | null;
   /** Minimum stock of this item's product at the bin's location. */
   min_stock?: number | null;
 }
