@@ -35,7 +35,7 @@ tripRouter.get(
 
     // 2. Planned: "bring next trip"
     const bring = await query(
-      `SELECT bi.id AS item_id, bi.name, bi.quantity, b.id AS bin_id, b.name AS bin_name, b.location_id, l.name AS location_name
+      `SELECT bi.id AS item_id, bi.name, bi.quantity, b.id AS bin_id, b.name AS bin_name, b.short_code AS bin_code, b.location_id, l.name AS location_name
        FROM bin_items bi JOIN bins b ON b.id = bi.bin_id JOIN locations l ON l.id = b.location_id
        WHERE bi.bring_to_location_id = $1 AND bi.deleted_at IS NULL AND b.deleted_at IS NULL
          AND (b.visibility = 'location' OR b.created_by = $2)
@@ -46,7 +46,7 @@ tripRouter.get(
     // 3. Clothes and other items with an owner that are kept elsewhere
     const owned = await query(
       `SELECT bi.id AS item_id, bi.name, bi.quantity, bi.size, bi.owner_user_id, COALESCE(u.display_name, bi.owner_name) AS owner_name,
-              b.id AS bin_id, b.name AS bin_name, b.tags, b.location_id, l.name AS location_name
+              b.id AS bin_id, b.name AS bin_name, b.short_code AS bin_code, b.tags, b.location_id, l.name AS location_name
        FROM bin_items bi JOIN bins b ON b.id = bi.bin_id JOIN locations l ON l.id = b.location_id
        LEFT JOIN users u ON u.id = bi.owner_user_id
        JOIN location_members lm ON lm.location_id = b.location_id AND lm.user_id = $2

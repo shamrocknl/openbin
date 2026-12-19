@@ -68,7 +68,7 @@ describe('bring next trip and the trip page', () => {
 
     const trip = (await get(`/api/locations/${home.id}/trip`)).body;
     expect(trip.restock).toEqual([expect.objectContaining({ name: 'Rice', needed: 3 })]);
-    expect(trip.bring).toEqual([expect.objectContaining({ name: 'Jacket', bin_name: 'Cupboard' })]);
+    expect(trip.bring).toEqual([expect.objectContaining({ name: 'Jacket', bin_name: 'Cupboard', bin_code: zBin.short_code })]);
     expect(trip.owned.map((i: any) => i.name)).toContain('Jacket');
 
     // Ticking = moving the item into a bin at the destination; the plan clears itself
@@ -91,7 +91,7 @@ describe('in transit and owners without an account', () => {
   it('shows an item marked "bring next trip" as in transit, with the bin it still sits in, until it is put in a bin', async () => {
     const { token, home, zeeland, homeBin, zBin, add, get } = await setup();
     const jacket = await add(zBin, 'Jacket', 1, { kind: 'durable' });
-    expect((await get('/api/search?q=Jacket')).body.items[0]).toMatchObject({ in_transit: false });
+    expect((await get('/api/search?q=Jacket')).body.items[0]).toMatchObject({ in_transit: false, short_code: zBin.short_code, expiry_date: null });
 
     await request(app).put(`/api/bins/${zBin.id}/items/${jacket.id}/bring`).set(auth(token)).send({ locationId: home.id });
     const hit = (await get('/api/search?q=Jacket')).body.items[0];

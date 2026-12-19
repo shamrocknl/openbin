@@ -13,27 +13,22 @@ interface BinTitleProps {
 }
 
 /**
- * A bin's title. With a name: the name, then the permanent short code small next to it.
- * Without a name: the code alone. Renders inline so callers control size/weight via className.
+ * A bin's title. The permanent short code comes first (bold, the primary identifier); the optional
+ * name fills the second slot, smaller and regular weight. Without a name: the code alone.
+ * Renders inline so callers control size via className.
  */
 export function BinTitle({ bin, searchQuery = '', className, hideStatus }: BinTitleProps) {
   const name = bin.name?.trim();
   return (
-    <span className={cn('inline-flex items-baseline gap-1.5 min-w-0', className)}>
+    <span className={cn('inline-flex items-baseline gap-2 min-w-0', className)}>
+      <span className="font-mono font-bold tracking-[0.06em] shrink-0" data-testid="bin-code">
+        <Highlight text={bin.short_code} query={searchQuery} />
+      </span>
       {name && (
-        <span className="truncate min-w-0">
+        <span className="truncate min-w-0 text-[0.8em] font-normal text-[var(--text-secondary)]" data-testid="bin-name">
           <Highlight text={name} query={searchQuery} />
         </span>
       )}
-      <span
-        className={cn(
-          'font-mono tracking-[0.06em] shrink-0',
-          name && 'text-[0.72em] text-[var(--text-tertiary)]',
-        )}
-        data-testid="bin-code"
-      >
-        <Highlight text={bin.short_code} query={searchQuery} />
-      </span>
       {(() => {
         const state = expiryState(bin.earliest_expiry);
         if (state !== 'expired' && state !== 'soon') return null;

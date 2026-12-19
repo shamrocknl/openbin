@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import { cn, formatDate } from '@/lib/utils';
+import { BinTitle } from './BinTitle';
 import { returnLentBin } from './lendAndReminder';
 import type { LentBin } from './useLentBins';
 
@@ -18,7 +19,7 @@ export function LentBinsList({ lent, canWrite, heading = 'Bins lent out' }: { le
         {lent.map((b) => (
           <li key={b.id} className="flex items-center gap-3 px-3 py-2.5">
             <button type="button" className="flex-1 min-w-0 text-left" onClick={() => navigate(`/bin/${b.id}`)}>
-              <p className="font-medium truncate">{b.name || b.short_code}</p>
+              <p className="truncate"><BinTitle bin={b} /></p>
               <p className={cn('text-[12px] truncate', b.overdue ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-[var(--text-tertiary)]')}>
                 Out with {b.checked_out_to}
                 {b.checked_out_at ? `, since ${formatDate(b.checked_out_at)}` : ''}

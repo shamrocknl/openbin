@@ -42,7 +42,7 @@ globalSearchRouter.get('/', asyncHandler(async (req, res) => {
   );
 
   const items = await query<Record<string, any>>(
-    `SELECT bi.id AS item_id, bi.name, bi.quantity, bi.bring_to_location_id, bl.name AS bring_to_location_name, ${PLACE_COLUMNS}
+    `SELECT bi.id AS item_id, bi.name, bi.quantity, bi.expiry_date, bi.bring_to_location_id, bl.name AS bring_to_location_name, ${PLACE_COLUMNS}
      FROM bin_items bi JOIN bins b ON b.id = bi.bin_id ${PLACE_JOINS}
      LEFT JOIN locations bl ON bl.id = bi.bring_to_location_id
      WHERE b.deleted_at IS NULL AND bi.deleted_at IS NULL AND (b.visibility = 'location' OR b.created_by = $2)

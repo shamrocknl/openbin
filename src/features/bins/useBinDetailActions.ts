@@ -13,9 +13,11 @@ import { useAuth } from '@/lib/auth';
 import { useTerminology } from '@/lib/terminology';
 import { useDictation } from '@/lib/useDictation';
 import { usePermissions } from '@/lib/usePermissions';
+import { getErrorMessage } from '@/lib/utils';
 import type { AiSuggestions, Bin } from '@/types';
 import type { MoveChoice } from './MoveFields';
-import { addBin, addItemsToBin, deleteBin, moveBin, restoreBin, returnBinHome, updateBin } from './useBins';
+import { moveWithUndo } from './moveWithUndo';
+import { addBin, addItemsToBin, deleteBin, restoreBin, updateBin } from './useBins';
 import { useQuickAdd } from './useQuickAdd';
 
 export function useBinDetailActions(bin: Bin | null | undefined, id: string | undefined) {
@@ -85,12 +87,8 @@ export function useBinDetailActions(bin: Bin | null | undefined, id: string | un
   async function handleMove(choice: MoveChoice) {
     if (!id || !bin) return;
     try {
-      const originalLocationId = bin.location_id;
-      const originalAreaId = bin.area_id;
-      const wasAway = !!bin.home_location_id;
       const targetLoc = locations.find((l) => l.id === choice.locationId);
-      const sameLocation = choice.mode !== 'home' && choice.locationId === originalLocationId;
-      await moveBin(id, choice);
+      const { sameLocation, undo } = await moveWithUndo(id, bin, choice);
       setMoveOpen(false);
       // Returning home or changing the area stays on the bin; a move to another location leaves it.
       if (choice.mode !== 'home' && !sameLocation) navigate('/bins');
@@ -100,13 +98,14 @@ export function useBinDetailActions(bin: Bin | null | undefined, id: string | un
           : sameLocation
             ? `Moved to another ${t.area}${choice.mode === 'temporary' ? ' for a while' : ''}`
             : `Moved to ${targetLoc?.name ?? t.location}${choice.mode === 'temporary' ? ' for a while' : ''}`,
-        action: choice.mode === 'home' ? undefined : {
-          label: 'Undo',
-          onClick: async () => {
-            if (choice.mode === 'temporary' && !wasAway) await returnBinHome(id);
-            else await moveBin(id, { mode: 'permanent', locationId: originalLocationId, areaId: originalAreaId });
-          },
-        },
+        action: undo
+          ? {
+              label: 'Undo',
+              onClick: () => {
+                undo().catch((err) => showToast({ message: getErrorMessage(err, 'Could not undo the move'), variant: 'error' }));
+              },
+            }
+          : undefined,
       });
     } catch {
       showToast({ message: 'Failed to move' });

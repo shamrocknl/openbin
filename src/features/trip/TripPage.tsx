@@ -7,9 +7,15 @@ import { useLocationList } from '@/features/locations/useLocations';
 import { fetchTrip, type TripData } from '@/features/stock/crossLocation';
 import { moveItem } from '@/features/stock/itemActions';
 import { apiFetch } from '@/lib/api';
+import { binLabel } from '@/lib/binLabel';
 import { Events, notify } from '@/lib/eventBus';
 import { getErrorMessage } from '@/lib/utils';
 import type { Bin } from '@/types';
+
+/** The bin as "CODE · name" (code first), or just its name for older servers without a code. */
+function tripBin(i: { bin_name: string; bin_code?: string }): string {
+  return i.bin_code ? binLabel({ short_code: i.bin_code, name: i.bin_name }) : i.bin_name;
+}
 
 /** Where the ticked items go: a bin at the destination. */
 function DestinationBin({ locationId, value, onChange }: { locationId: string; value: string; onChange: (id: string) => void }) {
@@ -31,7 +37,7 @@ function DestinationBin({ locationId, value, onChange }: { locationId: string; v
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="">Choose a bin…</option>
-        {bins.map((b) => <option key={b.id} value={b.id}>{b.name || b.short_code}</option>)}
+        {bins.map((b) => <option key={b.id} value={b.id}>{binLabel(b)}</option>)}
       </select>
     </label>
   );
@@ -107,7 +113,7 @@ export function TripPage() {
                 <li key={i.item_id} className="flex items-center gap-3 px-3 py-2.5">
                   <div className="flex-1 min-w-0">
                     <p className={done.has(i.item_id) ? 'line-through text-[var(--text-tertiary)]' : 'font-medium'}>{i.name}</p>
-                    <p className="text-[12px] text-[var(--text-tertiary)]">{done.has(i.item_id) ? `in ${name}` : `in transit to ${name}, from ${i.bin_name} · ${i.location_name}`}</p>
+                    <p className="text-[12px] text-[var(--text-tertiary)]">{done.has(i.item_id) ? `in ${name}` : `in transit to ${name}, from ${tripBin(i)} · ${i.location_name}`}</p>
                   </div>
                   <Button size="sm" disabled={done.has(i.item_id)} onClick={() => void tick(i.item_id, i.bin_id, i.name)}>{done.has(i.item_id) ? 'In bin' : destBin ? 'Put in bin' : 'Packed it'}</Button>
                 </li>
@@ -135,7 +141,7 @@ export function TripPage() {
                     <p className={done.has(i.item_id) ? 'line-through text-[var(--text-tertiary)]' : 'font-medium'}>
                       {i.name}{i.size ? <span className="ml-1.5 font-normal text-[var(--text-secondary)]">size {i.size}</span> : null}
                     </p>
-                    <p className="text-[12px] text-[var(--text-tertiary)]">{i.bin_name} · {i.location_name}{i.tags.length ? ` · ${i.tags.join(', ')}` : ''}</p>
+                    <p className="text-[12px] text-[var(--text-tertiary)]">{tripBin(i)} · {i.location_name}{i.tags.length ? ` · ${i.tags.join(', ')}` : ''}</p>
                   </div>
                   <Button size="sm" variant="outline" disabled={done.has(i.item_id)} onClick={() => void tick(i.item_id, i.bin_id, i.name)}>{done.has(i.item_id) ? 'In bin' : destBin ? 'Put in bin' : 'Take along'}</Button>
                 </li>

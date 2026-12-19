@@ -3,16 +3,26 @@ import { describe, expect, it } from 'vitest';
 import { BinTitle } from '../BinTitle';
 
 describe('BinTitle', () => {
-  it('shows the name first and the code small next to it', () => {
+  it('shows the code first, large and bold, and the name second, smaller and regular', () => {
     const { container } = render(<BinTitle bin={{ short_code: 'QWRBET', name: 'Camping box', status: 'active' }} />);
-    expect(container.textContent?.startsWith('Camping box')).toBe(true);
-    expect(screen.getByTestId('bin-code')).toHaveTextContent('QWRBET');
-    expect(screen.getByTestId('bin-code').className).toContain('text-[0.72em]');
+    expect(container.textContent?.startsWith('QWRBET')).toBe(true);
+    expect(screen.getByTestId('bin-code').className).toContain('font-bold');
+    expect(screen.getByTestId('bin-name')).toHaveTextContent('Camping box');
+    expect(screen.getByTestId('bin-name').className).toContain('font-normal');
+    expect(screen.getByTestId('bin-name').className).toContain('text-[0.8em]');
+  });
+
+  it('keeps the code first when a name is entered, and the name never takes its place', () => {
+    const { container, rerender } = render(<BinTitle bin={{ short_code: 'QWRBET', name: '', status: 'active' }} />);
+    rerender(<BinTitle bin={{ short_code: 'QWRBET', name: 'A', status: 'active' }} />);
+    expect(container.textContent).toBe('QWRBETA');
+    expect(container.firstElementChild?.firstElementChild).toBe(screen.getByTestId('bin-code'));
   });
 
   it('shows only the code when there is no name', () => {
     const { container } = render(<BinTitle bin={{ short_code: 'QWRBET', name: '', status: 'active' }} />);
     expect(container.textContent).toBe('QWRBET');
+    expect(screen.queryByTestId('bin-name')).toBeNull();
   });
 });
 

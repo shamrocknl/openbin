@@ -127,3 +127,21 @@ describe('returning home to a place without an area', () => {
     expect(back.body).toMatchObject({ area_id: null, home_location_id: null });
   });
 });
+
+describe('undoing a permanent move to another area of the same location', () => {
+  it('goes back to the previous area, also to no area', async () => {
+    const { token, home, area, bin, move } = await twoLocations();
+    const living = await createTestArea(app, token, home.id, 'Living room');
+    const there = await move(bin.id, { locationId: home.id, areaId: living.id, mode: 'permanent' });
+    expect(there.body).toMatchObject({ area_id: living.id, home_location_id: null });
+    const undo = await move(bin.id, { locationId: home.id, areaId: area.id, mode: 'permanent' });
+    expect(undo.status).toBe(200);
+    expect(undo.body).toMatchObject({ area_id: area.id });
+
+    await request(app).put(`/api/bins/${bin.id}`).set(auth(token)).send({ areaId: null });
+    await move(bin.id, { locationId: home.id, areaId: living.id, mode: 'permanent' });
+    const undoNone = await move(bin.id, { locationId: home.id, mode: 'permanent' });
+    expect(undoNone.status).toBe(200);
+    expect(undoNone.body).toMatchObject({ area_id: null });
+  });
+});

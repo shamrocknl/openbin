@@ -13,7 +13,7 @@ vi.mock('@/features/stock/crossLocation', () => ({
   fetchTrip: vi.fn(async () => ({
     location_id: 'home',
     restock: [{ product_id: 'p1', name: 'Rice', needed: 3, stock: 1, min_stock: 4, spare: [{ location_id: 'z', location_name: 'Zeeland', spare: 8, bin_id: 'b', bin_name: 'Cupboard' }] }],
-    bring: [{ item_id: 'i1', name: 'Pan', quantity: 1, bin_id: 'zb', bin_name: 'Kitchen', location_id: 'z', location_name: 'Zeeland' }],
+    bring: [{ item_id: 'i1', name: 'Pan', quantity: 1, bin_id: 'zb', bin_name: 'Kitchen', bin_code: 'KKKKKK', location_id: 'z', location_name: 'Zeeland' }],
     owned: [{ item_id: 'i2', name: 'Jacket', quantity: 1, size: '152', owner_user_id: 'u', owner_name: 'Sam', bin_id: 'zb2', bin_name: 'Coats', tags: ['winter'], location_id: 'z', location_name: 'Zeeland' }],
   })),
 }));
@@ -55,9 +55,9 @@ describe('TripPage', () => {
     fireEvent.click(packed);
     expect(moveItem).not.toHaveBeenCalled();
     fireEvent.change(await screen.findByLabelText('Destination bin'), { target: { value: 'dest' } });
-    await waitFor(() => expect(screen.getByRole('option', { name: 'Pantry' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('option', { name: 'AAAAAA · Pantry' })).toBeInTheDocument());
     // With a destination bin the button says what happens: the item is put in that bin
-    expect(screen.getByText(/in transit to Home, from Kitchen · Zeeland/)).toBeInTheDocument();
+    expect(screen.getByText(/in transit to Home, from KKKKKK · Kitchen · Zeeland/)).toBeInTheDocument();
     fireEvent.click((await screen.findAllByRole('button', { name: 'Put in bin' }))[0]);
     await waitFor(() => expect(moveItem).toHaveBeenCalledWith('zb', 'i1', 'dest'));
     expect(await screen.findByRole('button', { name: 'In bin' })).toBeDisabled();

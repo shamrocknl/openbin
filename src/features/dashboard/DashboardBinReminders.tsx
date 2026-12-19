@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/toast';
 import { moveBin } from '@/features/bins/useBins';
 import { type DueReminder, useDueReminders } from '@/features/bins/useLentBins';
+import { binLabel } from '@/lib/binLabel';
 import { cn, flatCard } from '@/lib/utils';
 import { SectionHeader } from './DashboardWidgets';
 
@@ -18,7 +19,7 @@ export function DashboardBinReminders({ locationId, canWrite }: { locationId: st
     const r = b.reminder;
     try {
       await moveBin(b.id, { mode: 'temporary', locationId: r.targetLocationId, areaId: r.targetAreaId });
-      showToast({ message: `${b.name} moved to ${b.target_area_name || b.target_location_name}` });
+      showToast({ message: `${binLabel(b)} moved to ${b.target_area_name || b.target_location_name}` });
     } catch {
       showToast({ message: 'Failed to move', variant: 'error' });
     }
@@ -33,7 +34,7 @@ export function DashboardBinReminders({ locationId, canWrite }: { locationId: st
             <li key={b.id} className="flex items-center gap-3 px-2.5 py-2 min-h-[52px]">
               <button type="button" className="flex-1 min-w-0 text-left" onClick={() => navigate(`/bin/${b.id}`)}>
                 <p className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">{b.reminder.message}</p>
-                <p className="text-[11.5px] text-[var(--text-tertiary)] truncate">{b.name} → {b.target_area_name ? `${b.target_area_name}, ` : ''}{b.target_location_name}</p>
+                <p className="text-[11.5px] text-[var(--text-tertiary)] truncate">{binLabel(b)} → {b.target_area_name ? `${b.target_area_name}, ` : ''}{b.target_location_name}</p>
               </button>
               {canWrite && <Button size="sm" onClick={() => void move(b)}>Move</Button>}
             </li>
