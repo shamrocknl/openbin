@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/toast';
 import { AiSetupDialog } from '@/features/ai/AiSetupDialog';
 import { useCheckouts } from '@/features/checkouts/useCheckouts';
 import { TourLauncher } from '@/features/tour/TourLauncher';
+import { binLabel } from '@/lib/binLabel';
 import { resolveBinIcon } from '@/lib/iconMap';
 import { useTerminology } from '@/lib/terminology';
 import { usePermissions } from '@/lib/usePermissions';
@@ -97,6 +98,18 @@ export function BinDetailPage() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [prevBinId, nextBinId, navigate, backState]);
+
+  // Browser tab: the code first, then the optional name
+  const tabCode = bin?.short_code;
+  const tabName = bin?.name;
+  useEffect(() => {
+    if (!tabCode) return;
+    const previous = document.title;
+    document.title = binLabel({ short_code: tabCode, name: tabName ?? '' });
+    return () => {
+      document.title = previous;
+    };
+  }, [tabCode, tabName]);
 
   if (isLoading && bin === undefined) {
     return <BinDetailSkeleton />;

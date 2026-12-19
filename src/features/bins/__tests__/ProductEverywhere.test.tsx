@@ -30,6 +30,28 @@ describe('ProductEverywhere', () => {
   });
 });
 
+describe('ProductEverywhere, minimum of another location', () => {
+  it('keeps the value typed for the other location and saves it, while the current location is only shown', async () => {
+    render(<ProductEverywhere productId="p1" currentLocationId="home" currentMinimum="5" />);
+    const field = await screen.findByLabelText('Minimum', { selector: '#min-z' });
+    fireEvent.change(field, { target: { value: '4' } });
+    expect(field).toHaveValue('4');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(setProductMinimum).toHaveBeenCalledWith('p1', 'z', 4));
+    // The current location is edited in the Minimum stock field of the item panel, not here
+    expect(document.getElementById('min-home')).toBeNull();
+    expect(screen.getByText(/Minimum here: 5/)).toBeInTheDocument();
+  });
+
+  it('removes the minimum of the other location when the field is emptied', async () => {
+    render(<ProductEverywhere productId="p1" currentLocationId="z" currentMinimum="" />);
+    const field = await screen.findByLabelText('Minimum', { selector: '#min-home' });
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(setProductMinimum).toHaveBeenCalledWith('p1', 'home', null));
+  });
+});
+
 describe('spareText', () => {
   it('names the location and bin with spare stock', () => {
     expect(spareText([{ location_name: 'Zeeland', spare: 8, bin_name: 'Cupboard' }])).toBe('Spare: 8 at Zeeland (Cupboard)');

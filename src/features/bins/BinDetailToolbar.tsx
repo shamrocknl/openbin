@@ -161,7 +161,7 @@ export function BinDetailToolbar({
               const inner = (
                 <>
                   <BinIcon className="hidden lg:block h-5 w-5 text-[var(--text-secondary)] shrink-0" />
-                  <span className="text-[17px] text-[var(--text-primary)] truncate min-w-0"><BinTitle bin={bin} /></span>
+                  <span className="text-[20px] text-[var(--text-primary)] truncate min-w-0"><BinTitle bin={bin} /></span>
                   {bin.visibility === 'private' && (
                     <Lock className="h-3.5 w-3.5 text-[var(--text-tertiary)] shrink-0" aria-label="Private" />
                   )}
