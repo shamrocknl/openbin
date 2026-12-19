@@ -139,7 +139,7 @@ export interface ItemEvent {
   bin_id: string;
   item_id: string | null;
   item_name: string;
-  action: 'added' | 'used' | 'restocked' | 'used_up' | 'removed' | 'moved' | 'edited' | 'bin_moved';
+  action: 'added' | 'used' | 'restocked' | 'used_up' | 'removed' | 'moved' | 'edited' | 'bin_moved' | 'bin_lent' | 'bin_returned';
   quantity_delta: number | null;
   quantity_after: number | null;
   detail: string | null;
@@ -196,6 +196,13 @@ export interface Bin {
   home_area_name?: string | null;
   /** YYYY-MM-DD, optional, only while away. */
   back_by_date?: string | null;
+  /** Lent to a person (empty = in the house). */
+  checked_out_to?: string | null;
+  checked_out_at?: string | null;
+  checked_out_by_name?: string | null;
+  checked_out_back_by?: string | null;
+  /** JSON, see parseSeasonReminder. */
+  season_reminder?: string | null;
   type_id?: string | null;
   type_name?: string | null;
   type_icon?: string | null;

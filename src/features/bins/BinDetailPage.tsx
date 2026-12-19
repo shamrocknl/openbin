@@ -18,8 +18,11 @@ import { BinAppearanceDialog } from './BinAppearanceDialog';
 import { BinDetailContent } from './BinDetailContent';
 import { BinDetailSkeleton } from './BinDetailSkeleton';
 import { BinDetailToolbar } from './BinDetailToolbar';
+import { LentBanner, ReminderCard } from './BinStatusBanners';
 import { ChangeCodeDialog } from './ChangeCodeDialog';
 import { generateBinName } from './generateBinName';
+import { LendBinDialog } from './LendBinDialog';
+import { lendBin, returnLentBin } from './lendAndReminder';
 import { MoveBinDialog } from './MoveBinDialog';
 import { ShareBinDialog } from './ShareBinDialog';
 import { useAutoSaveBin } from './useAutoSaveBin';
@@ -57,6 +60,7 @@ export function BinDetailPage() {
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [generatingName, setGeneratingName] = useState(false);
+  const [lendOpen, setLendOpen] = useState(false);
   const { showToast } = useToast();
   const { canWrite } = usePermissions();
   const showShareButton = actions.isAdmin && !isLocked;
@@ -125,6 +129,15 @@ export function BinDetailPage() {
     }
   }
 
+  function handleLend() {
+    if (!bin) return;
+    if (bin.checked_out_to) {
+      returnLentBin(bin.id).catch(() => showToast({ message: 'Failed to return', variant: 'error' }));
+    } else {
+      setLendOpen(true);
+    }
+  }
+
   function handleToggleStatus() {
     if (!bin) return;
     if (!isInactive && bin.items.length > 0) {
@@ -169,6 +182,7 @@ export function BinDetailPage() {
             onPrint={() => navigate(`/print?ids=${id}`)}
             onDuplicate={actions.handleDuplicate}
             onMove={() => actions.setMoveOpen(true)}
+            onLend={canWrite ? handleLend : undefined}
             onDelete={actions.handleDelete}
             onShare={() => setShareOpen(true)}
             showShareButton={showShareButton}
@@ -195,6 +209,9 @@ export function BinDetailPage() {
           )}
         </div>
       )}
+
+      <LentBanner bin={bin} canWrite={canWrite} />
+      <ReminderCard bin={bin} canWrite={canWrite} />
 
       {isInactive && (
         <div className="mt-2 flex items-center gap-3 rounded-[var(--radius-lg)] bg-[var(--bg-input)] px-3.5 py-2.5" aria-live="polite">
@@ -255,6 +272,8 @@ export function BinDetailPage() {
         homeName={bin.home_location_id ? bin.home_location_name : null}
         onConfirm={actions.handleMove}
       />
+
+      <LendBinDialog open={lendOpen} onOpenChange={setLendOpen} binName={bin.name} onConfirm={(to, backBy) => lendBin(bin.id, to, backBy)} />
 
       <AiSetupDialog open={actions.aiSetupOpen} onOpenChange={actions.setAiSetupOpen} />
 

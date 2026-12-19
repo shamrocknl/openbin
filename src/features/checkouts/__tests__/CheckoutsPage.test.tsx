@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ItemCheckoutWithContext } from '@/types';
 
 vi.mock('@/lib/api', () => ({ apiFetch: vi.fn() }));
+const lentBins = vi.hoisted(() => ({ value: [] as unknown[] }));
+vi.mock('@/features/bins/useLentBins', () => ({ useLentBins: () => ({ lent: lentBins.value, isLoading: false }) }));
 vi.mock('@/lib/auth', () => ({
   useAuth: vi.fn(() => ({ activeLocationId: 'loc-1', token: 'test' })),
 }));
@@ -156,5 +158,19 @@ describe('CheckoutsPage', () => {
 
     // Restore default
     vi.mocked(usePermissions).mockReturnValue({ canWrite: true } as ReturnType<typeof usePermissions>);
+  });
+});
+
+describe('CheckoutsPage lent bins', () => {
+  it('lists bins lent to a person and marks overdue ones', () => {
+    lentBins.value = [
+      { id: 'b1', name: 'TEST-Box-Home', short_code: 'AAAAAA', checked_out_to: 'Sam', checked_out_at: '2026-12-01 10:00:00', checked_out_back_by: '2026-12-10', overdue: true },
+      { id: 'b2', name: 'Party box', short_code: 'BBBBBB', checked_out_to: 'Kim', checked_out_at: null, checked_out_back_by: null, overdue: false },
+    ];
+    renderPage();
+    expect(screen.getByText('TEST-Box-Home')).toBeInTheDocument();
+    expect(screen.getByText(/Out with Sam.*back by 2026-12-10.*Overdue/)).toBeInTheDocument();
+    expect(screen.getByText(/Out with Kim/)).not.toHaveTextContent('Overdue');
+    lentBins.value = [];
   });
 });

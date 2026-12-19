@@ -14,6 +14,8 @@ import { type SortDirection, SortHeader } from '@/components/ui/sort-header';
 import { Table, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
+import { LentBinsList } from '@/features/bins/LentBinsList';
+import { useLentBins } from '@/features/bins/useLentBins';
 import { useAuth } from '@/lib/auth';
 import { type BulkAction, BulkActionBar } from '@/lib/bulk/BulkActionBar';
 import { useBulkSelection } from '@/lib/bulk/useBulkSelection';
@@ -40,6 +42,8 @@ type CheckoutSortColumn = 'alpha' | 'time';
 export function CheckoutsPage() {
   const { activeLocationId } = useAuth();
   const { checkouts, isLoading } = useLocationCheckouts(activeLocationId ?? undefined);
+  const { lent } = useLentBins(activeLocationId);
+  const { canWrite: canWriteBins } = usePermissions();
   const { canWrite } = usePermissions();
   const [search, setSearch] = useState('');
   const [sortColumn, setSortColumn] = useState<CheckoutSortColumn>('time');
@@ -108,6 +112,8 @@ export function CheckoutsPage() {
   return (
     <div className="page-content-wide">
       <PageHeader title="Checked Out" />
+
+      <LentBinsList lent={lent} canWrite={canWriteBins} />
 
       {(checkouts.length > 0 || search) && (
         <SearchInput

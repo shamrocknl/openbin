@@ -74,7 +74,8 @@ export async function moveBin(binId: string, userId: string, req: MoveRequest): 
       // Already away: keep the original home. Moving back to it ends the trip.
       homeLocationId = current.home_location_id ?? current.location_id;
       homeAreaId = current.home_location_id ? current.home_area_id : current.area_id;
-      if (targetLocationId === homeLocationId) {
+      // Back where it belongs (same location and area): the trip is over.
+      if (targetLocationId === homeLocationId && (targetAreaId ?? null) === (homeAreaId ?? null)) {
         homeLocationId = null;
         homeAreaId = null;
         backBy = null;
@@ -83,7 +84,7 @@ export async function moveBin(binId: string, userId: string, req: MoveRequest): 
   }
 
   const sameLocation = targetLocationId === current.location_id;
-  if (sameLocation && !(targetAreaId && targetAreaId !== current.area_id)) {
+  if (sameLocation && (targetAreaId ?? null) === (current.area_id ?? null)) {
     throw new ValidationError('Bin is already in this location');
   }
   if (!targetLocationId) throw new ValidationError('locationId is required');

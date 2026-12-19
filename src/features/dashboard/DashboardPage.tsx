@@ -35,7 +35,9 @@ import { useUserPreferences } from '@/lib/userPreferences';
 import { cn, getErrorMessage } from '@/lib/utils';
 import { DashboardActivityFeed } from './DashboardActivityFeed';
 import { DashboardAwayBins } from './DashboardAwayBins';
+import { DashboardBinReminders } from './DashboardBinReminders';
 import { DashboardDialogs } from './DashboardDialogs';
+import { DashboardLentBins } from './DashboardLentBins';
 import { DashboardOpenCheckouts } from './DashboardOpenCheckouts';
 import { DashboardRecentScans } from './DashboardRecentScans';
 import { DashboardSettingsMenu } from './DashboardSettingsMenu';
@@ -311,6 +313,14 @@ export function DashboardPage() {
 
             <div className="order-4 lg:order-none min-w-0 empty:hidden">
               <DashboardAwayBins locationId={activeLocationId} />
+            </div>
+
+            <div className="order-4 lg:order-none min-w-0 empty:hidden">
+              <DashboardLentBins locationId={activeLocationId} canWrite={canWrite} />
+            </div>
+
+            <div className="order-4 lg:order-none min-w-0 empty:hidden">
+              <DashboardBinReminders locationId={activeLocationId} canWrite={canWrite} />
             </div>
 
             {dashSettings.showCheckouts && checkouts.length > 0 && (

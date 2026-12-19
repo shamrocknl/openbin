@@ -45,12 +45,12 @@ describe('moving bins between locations', () => {
   });
 
   it('a second temporary move keeps the original home', async () => {
-    const { home, zeeland, bin, move, token } = await twoLocations();
+    const { home, zeeland, area, bin, move, token } = await twoLocations();
     const third = await createTestLocation(app, token, 'Boat');
     await move(bin.id, { locationId: zeeland.id, mode: 'temporary' });
     const res = await move(bin.id, { locationId: third.id, mode: 'temporary' });
     expect(res.body.home_location_id).toBe(home.id);
-    const ret = await move(bin.id, { locationId: home.id, mode: 'temporary' });
+    const ret = await move(bin.id, { locationId: home.id, areaId: area.id, mode: 'temporary' });
     expect(ret.body).toMatchObject({ location_id: home.id, home_location_id: null });
   });
 
@@ -98,5 +98,32 @@ describe('moving bins between locations', () => {
     const stranger = await createTestUser(app);
     const theirs = await createTestLocation(app, stranger.token, 'Theirs');
     expect((await move(bin.id, { locationId: theirs.id })).status).toBe(403);
+  });
+});
+
+describe('moving a bin to another area of the same location', () => {
+  it('a temporary move keeps the home area, and going back ends it', async () => {
+    const { token, home, area, bin, move } = await twoLocations();
+    const living = await createTestArea(app, token, home.id, 'Living room');
+    const out = await move(bin.id, { locationId: home.id, areaId: living.id, mode: 'temporary' });
+    expect(out.body).toMatchObject({ area_id: living.id, home_location_id: home.id, home_area_id: area.id });
+    const back = await move(bin.id, { mode: 'home' });
+    expect(back.body).toMatchObject({ area_id: area.id, home_location_id: null });
+    const again = await move(bin.id, { locationId: home.id, areaId: living.id, mode: 'temporary' });
+    const home2 = await move(bin.id, { locationId: home.id, areaId: area.id, mode: 'temporary' });
+    expect(again.status).toBe(200);
+    expect(home2.body.home_location_id).toBeNull();
+  });
+});
+
+describe('returning home to a place without an area', () => {
+  it('works within the same location', async () => {
+    const { token, home, bin, move } = await twoLocations();
+    await request(app).put(`/api/bins/${bin.id}`).set(auth(token)).send({ areaId: null });
+    const living = await createTestArea(app, token, home.id, 'Living room');
+    await move(bin.id, { locationId: home.id, areaId: living.id, mode: 'temporary' });
+    const back = await move(bin.id, { mode: 'home' });
+    expect(back.status).toBe(200);
+    expect(back.body).toMatchObject({ area_id: null, home_location_id: null });
   });
 });

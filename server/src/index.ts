@@ -45,6 +45,7 @@ import binUsageRoutes from './routes/binUsage.js';
 import customFieldsRoutes from './routes/customFields.js';
 import { dymoPrintRoutes } from './routes/dymoPrint.js';
 import exportRoutes from './routes/export/index.js';
+import { globalSearchRouter } from './routes/globalSearch.js';
 import { internalRoutes } from './routes/internal.js';
 import itemCheckoutsRoutes, { locationCheckoutsRouter as locationCheckoutsRoutes } from './routes/itemCheckouts.js';
 import itemsRoutes from './routes/items/index.js';
@@ -240,6 +241,7 @@ export function createApp(opts?: { mountEeRoutes?: (app: express.Express) => voi
   app.use('/api/units', unitsRoutes);
   app.use('/api/bin-types', binTypesRoutes);
   app.use('/api/products', productsRoutes);
+  app.use('/api/search', globalSearchRouter);
   app.use('/api/print-settings', printSettingsRoutes);
   app.use('/api/print/dymo', dymoPrintRoutes);
   app.use('/api/user-preferences', userPreferencesRoutes);
