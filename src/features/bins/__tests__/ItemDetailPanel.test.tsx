@@ -124,3 +124,15 @@ describe('fieldsForKind', () => {
     expect(fieldsForKind('perishable')).toMatchObject({ minimumStock: true, expiry: true });
   });
 });
+
+describe('ItemDetailPanel expiry warning', () => {
+  it('warns instead of silently dropping the expiry date, and restores it on switching back', () => {
+    renderPanel({ id: 'm', name: 'Milk', quantity: 1, kind: 'perishable', expiry_date: '2027-01-10' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Durable' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('removes the expiry date (2027-01-10)');
+    fireEvent.click(screen.getByRole('radio', { name: 'Perishable' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText('Expiry date')).toHaveValue('2027-01-10');
+  });
+});
