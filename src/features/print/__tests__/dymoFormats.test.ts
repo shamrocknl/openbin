@@ -1,7 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_DYMO_FORMAT, DYMO_FORMATS, DYMO_MAX_HEAD_MM } from '../dymoFormats';
+import { DEFAULT_DYMO_FORMAT, DYMO_FORMATS, DYMO_MAX_HEAD_MM, dymoSafeMarginMm } from '../dymoFormats';
 import { applyOrientation, computeLabelsPerPage, getLabelFormat } from '../labelFormats';
+import { computeLabelLayout } from '../labelLayout';
+import { parsePaddingPt } from '../pdfUnits';
 import { mergeLoadedSettings } from '../usePrintSettings';
+
+describe('Dymo safe margins', () => {
+  const MM_PT = 72 / 25.4;
+
+  it('uses a 4 mm margin on the 99015 and smaller margins on small labels', () => {
+    expect(dymoSafeMarginMm(54)).toBe(4);
+    expect(dymoSafeMarginMm(25)).toBe(2.5);
+    expect(dymoSafeMarginMm(19)).toBe(1.5);
+  });
+
+  for (const f of DYMO_FORMATS) {
+    it(`${f.key}: QR, code text and header fit inside the margins`, () => {
+      const shortMm = Math.min(parseFloat(f.cellWidth), parseFloat(f.cellHeight)) * 25.4;
+      const margin = dymoSafeMarginMm(shortMm) * MM_PT;
+      const pad = parsePaddingPt(f.padding);
+      expect(pad.top).toBeGreaterThanOrEqual(margin - 0.1);
+      expect(pad.left).toBeGreaterThanOrEqual(margin - 0.1);
+
+      const layout = computeLabelLayout({
+        format: f, hasQrData: true, hasColor: false, hasCode: true, hasIcon: false,
+        showQrCode: true, showBinName: false, showIcon: false, showBinCode: true, showColorSwatch: false,
+        headerText: 'BIN LOCATION TAG',
+      });
+      const cellH = parseFloat(f.cellHeight) * 72;
+      const cellW = parseFloat(f.cellWidth) * 72;
+      // Header + QR + code row stay inside the margins, and the QR is no wider than the content area
+      expect(layout.headerHeightPt + layout.qrBlockHeightPt).toBeLessThanOrEqual(cellH - 2 * margin + 0.5);
+      expect(layout.qrSizePt).toBeLessThanOrEqual(cellW - 2 * margin + 0.5);
+    });
+  }
+});
 
 describe('Dymo formats', () => {
   it('are single-label pages that fit the 56 mm print head', () => {

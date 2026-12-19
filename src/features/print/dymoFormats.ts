@@ -7,6 +7,17 @@ export const DYMO_FORMAT_PREFIX = 'dymo-';
 
 const MM_PER_INCH = 25.4;
 
+/**
+ * Safe margin kept free on every side of a Dymo label. The printer's media guides
+ * and die-cut edges eat 2-3 mm, and anything drawn there is clipped. The QR, code
+ * text and header are all sized to fit inside this margin.
+ */
+export function dymoSafeMarginMm(shortMm: number): number {
+  if (shortMm >= 30) return 4;
+  if (shortMm >= 24) return 2.5;
+  return 1.5;
+}
+
 function inches(mm: number): number {
   return Math.round((mm / MM_PER_INCH) * 1000) / 1000;
 }
@@ -24,6 +35,7 @@ function dymoFormat(key: string, name: string, longMm: number, shortMm: number):
   const codeFont = Math.round(Math.min(18, Math.max(8, shortPt * 0.2)));
   // Only a floor: the layout grows the QR to fill whatever space the label has.
   const qr = Math.round(Math.max(0.25, h * 0.45) * 1000) / 1000;
+  const marginPt = Math.round(((dymoSafeMarginMm(shortMm) / MM_PER_INCH) * 72) * 10) / 10;
   return {
     key: `${DYMO_FORMAT_PREFIX}${key}`,
     name,
@@ -31,7 +43,7 @@ function dymoFormat(key: string, name: string, longMm: number, shortMm: number):
     cellWidth: `${w}in`,
     cellHeight: `${h}in`,
     qrSize: `${qr}in`,
-    padding: '6pt 7pt',
+    padding: `${marginPt}pt`,
     nameFontSize: `${nameFont}pt`,
     codeFontSize: `${codeFont}pt`,
     pageMarginTop: '0in',
