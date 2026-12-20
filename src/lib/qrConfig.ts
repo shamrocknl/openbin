@@ -24,6 +24,7 @@ export interface AuthStatusConfig {
 
 let cached: QrConfig = { qrPayloadMode: 'app' };
 let selfHostedCached = true; // default true (safe: hides cloud-only UI until confirmed)
+let maxPhotosPerBinCached = 20;
 let attachmentsEnabledCached = true; // default true — feature is on unless server opts out
 let authStatusCached: AuthStatusConfig = {
   registrationMode: 'open',
@@ -44,6 +45,11 @@ export function getQrConfig(): QrConfig {
 /** Whether the instance is self-hosted (available after initQrConfig resolves). */
 export function isSelfHostedInstance(): boolean {
   return selfHostedCached;
+}
+
+/** Photo cap per bin (MAX_PHOTOS_PER_BIN on the server). */
+export function getMaxPhotosPerBin(): number {
+  return maxPhotosPerBinCached;
 }
 
 /** Whether the non-image attachments feature is enabled on this server. */
@@ -102,6 +108,9 @@ async function _doInit(): Promise<void> {
     }
     if (typeof data.selfHosted === 'boolean') {
       selfHostedCached = data.selfHosted;
+    }
+    if (typeof data.maxPhotosPerBin === 'number' && data.maxPhotosPerBin > 0) {
+      maxPhotosPerBinCached = data.maxPhotosPerBin;
     }
     if (typeof data.attachmentsEnabled === 'boolean') {
       attachmentsEnabledCached = data.attachmentsEnabled;

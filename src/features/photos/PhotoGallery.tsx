@@ -1,18 +1,18 @@
-import { Camera, Image as ImageIcon, Loader2, Trash2 } from 'lucide-react';
-import { useCallback, useRef, useState } from 'react';
+import { AlertCircle, Camera, ChevronDown, ChevronUp, Image as ImageIcon, Loader2, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/toast';
 import { Tooltip } from '@/components/ui/tooltip';
+import { getMaxPhotosPerBin } from '@/lib/qrConfig';
+import { registerUnsavedChanges } from '@/lib/swUpdate';
 import { cn, focusRing, getErrorMessage } from '@/lib/utils';
 import type { Photo } from '@/types';
 import { compressImage } from './compressImage';
 import { DeletePhotoDialog } from './DeletePhotoDialog';
 import { PhotoLightbox } from './PhotoLightbox';
-import { addPhoto, deletePhoto, getPhotoThumbUrl, notifyPhotosChanged, usePhotos } from './usePhotos';
-
-const UPLOAD_CONCURRENCY = 3;
+import { addPhoto, deletePhoto, getPhotoThumbUrl, reorderPhotos, usePhotos } from './usePhotos';
 
 // Must stay in sync with PHOTO_MIME_TYPES in server/src/lib/uploadConfig.ts.
 const ACCEPTED_PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
@@ -34,6 +34,12 @@ interface PhotoGalleryProps {
   variant?: 'card' | 'inline';
 }
 
+interface PendingUpload {
+  key: number;
+  name: string;
+  status: 'queued' | 'uploading' | 'failed';
+}
+
 export function PhotoGallery({ binId, variant = 'card' }: PhotoGalleryProps) {
   const { photos } = usePhotos(binId);
   const { showToast } = useToast();
@@ -41,18 +47,34 @@ export function PhotoGallery({ binId, variant = 'card' }: PhotoGalleryProps) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [photoToDelete, setPhotoToDelete] = useState<Photo | null>(null);
-  const [uploadingCount, setUploadingCount] = useState(0);
+  const [uploads, setUploads] = useState<PendingUpload[]>([]);
+  const [localOrder, setLocalOrder] = useState<string[] | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
 
-  const handleFiles = useCallback(async (files: FileList | null) => {
-    if (!files) return;
+  const max = getMaxPhotosPerBin();
+  const atLimit = photos.length >= max;
+  const busy = uploads.some((u) => u.status !== 'failed');
+
+  // The server order is the truth; a local order only bridges the moment between a drop and the refetch.
+  useEffect(() => {
+    setLocalOrder(null);
+  }, [photos]);
+  const ordered = localOrder
+    ? localOrder.map((id) => photos.find((p) => p.id === id)).filter((p): p is Photo => !!p)
+    : photos;
+
+  const handleFiles = useCallback(async (fileList: FileList | null) => {
+    // Copy the files first: resetting the input empties the live FileList.
+    const files = fileList ? Array.from(fileList) : [];
+    if (inputRef.current) inputRef.current.value = '';
+    if (cameraRef.current) cameraRef.current.value = '';
+    if (files.length === 0) return;
+
     const rejected: string[] = [];
-    const imageFiles: File[] = [];
-    for (const file of Array.from(files)) {
-      if (isAcceptedPhoto(file)) {
-        imageFiles.push(file);
-      } else {
-        rejected.push(file.name);
-      }
+    let imageFiles: File[] = [];
+    for (const file of files) {
+      if (isAcceptedPhoto(file)) imageFiles.push(file);
+      else rejected.push(file.name);
     }
     if (rejected.length > 0) {
       showToast({
@@ -60,49 +82,60 @@ export function PhotoGallery({ binId, variant = 'card' }: PhotoGalleryProps) {
         variant: 'error',
       });
     }
-    if (imageFiles.length === 0) {
-      if (inputRef.current) inputRef.current.value = '';
-      if (cameraRef.current) cameraRef.current.value = '';
-      return;
-    }
-
-    setUploadingCount(imageFiles.length);
-    let errorCount = 0;
-
-    // Process uploads with bounded concurrency
-    const queue = [...imageFiles];
-    const uploadOne = async () => {
-      let file = queue.shift();
-      while (file) {
-        try {
-          const compressed = await compressImage(file);
-          const compressedFile = new File([compressed], file.name, { type: compressed.type });
-          await addPhoto(binId, compressedFile, { silent: true });
-        } catch {
-          errorCount++;
-        } finally {
-          setUploadingCount((c) => c - 1);
-        }
-        file = queue.shift();
-      }
-    };
-
-    const workers = Array.from(
-      { length: Math.min(UPLOAD_CONCURRENCY, imageFiles.length) },
-      () => uploadOne(),
-    );
-    await Promise.all(workers);
-
-    notifyPhotosChanged();
-    if (errorCount > 0) {
+    const room = Math.max(0, max - photos.length);
+    if (imageFiles.length > room) {
       showToast({
-        message: `Failed to upload ${errorCount} photo${errorCount > 1 ? 's' : ''}`,
+        message: room === 0
+          ? `Maximum ${max} photos`
+          : `Maximum ${max} photos: uploading the first ${room} of ${imageFiles.length}`,
         variant: 'error',
       });
+      imageFiles = imageFiles.slice(0, room);
     }
-    if (inputRef.current) inputRef.current.value = '';
-    if (cameraRef.current) cameraRef.current.value = '';
-  }, [binId, showToast]);
+    if (imageFiles.length === 0) return;
+
+    const batch: PendingUpload[] = imageFiles.map((f, i) => ({ key: Date.now() + i, name: f.name, status: 'queued' }));
+    setUploads(batch);
+    // An upload in flight must not be lost to an automatic reload (see swUpdate).
+    const release = registerUnsavedChanges();
+    const setStatus = (key: number, status: PendingUpload['status'] | 'done') =>
+      setUploads((list) => (status === 'done' ? list.filter((u) => u.key !== key) : list.map((u) => (u.key === key ? { ...u, status } : u))));
+
+    let failed = 0;
+    let limitHit = false;
+    try {
+      // One at a time so the photos keep the order they were picked in.
+      for (let i = 0; i < imageFiles.length; i++) {
+        const { key } = batch[i];
+        if (limitHit) {
+          setStatus(key, 'done');
+          continue;
+        }
+        setStatus(key, 'uploading');
+        try {
+          const compressed = await compressImage(imageFiles[i]);
+          const compressedFile = new File([compressed], imageFiles[i].name, { type: compressed.type });
+          await addPhoto(binId, compressedFile);
+          setStatus(key, 'done');
+        } catch (err) {
+          if ((err as { code?: string }).code === 'BIN_PHOTO_LIMIT') {
+            limitHit = true;
+            setStatus(key, 'done');
+            showToast({ message: getErrorMessage(err, `Maximum ${max} photos`), variant: 'error' });
+          } else {
+            failed++;
+            setStatus(key, 'failed');
+          }
+        }
+      }
+    } finally {
+      release();
+    }
+    if (failed > 0) {
+      showToast({ message: `Failed to upload ${failed} photo${failed > 1 ? 's' : ''}`, variant: 'error' });
+      setTimeout(() => setUploads((list) => list.filter((u) => u.status !== 'failed')), 4000);
+    }
+  }, [binId, showToast, max, photos.length]);
 
   const handleDelete = useCallback(async (photo: Photo) => {
     try {
@@ -113,50 +146,116 @@ export function PhotoGallery({ binId, variant = 'card' }: PhotoGalleryProps) {
     }
   }, [showToast]);
 
+  const moveTo = useCallback(async (from: number, to: number) => {
+    if (to < 0 || to >= ordered.length || from === to) return;
+    const ids = ordered.map((p) => p.id);
+    const [moved] = ids.splice(from, 1);
+    ids.splice(to, 0, moved);
+    setLocalOrder(ids);
+    try {
+      await reorderPhotos(binId, ids);
+    } catch (err) {
+      setLocalOrder(null);
+      showToast({ message: getErrorMessage(err, 'Failed to reorder photos'), variant: 'error' });
+    }
+  }, [binId, ordered, showToast]);
+
   const content = (
     <>
-      {variant !== 'inline' && <Label>Photos</Label>}
-      <div className={cn('flex gap-2 overflow-x-auto scrollbar-hide snap-x snap-mandatory', variant !== 'inline' && 'mt-2.5')}>
-        {photos.map((photo, index) => (
-          <div key={photo.id} className="relative group flex-shrink-0">
+      {variant !== 'inline' && (
+        <div className="flex items-baseline justify-between">
+          <Label>Photos</Label>
+          <span className="text-[12px] text-[var(--text-tertiary)]" aria-live="polite">
+            {atLimit ? `Maximum ${max} photos` : `${photos.length} of ${max}`}
+          </span>
+        </div>
+      )}
+      <div className={cn('grid grid-cols-3 sm:grid-cols-4 gap-2', variant !== 'inline' && 'mt-2.5')}>
+        {ordered.map((photo, index) => (
+          // biome-ignore lint/a11y/noStaticElementInteractions: drag and drop is a pointer shortcut; the up and down buttons are the accessible way to reorder
+          <div
+            key={photo.id}
+            className={cn('relative group aspect-square', dragId === photo.id && 'opacity-50')}
+            draggable
+            onDragStart={() => setDragId(photo.id)}
+            onDragEnd={() => setDragId(null)}
+            onDragOver={(e) => { if (dragId) e.preventDefault(); }}
+            onDrop={(e) => {
+              e.preventDefault();
+              const from = ordered.findIndex((p) => p.id === dragId);
+              setDragId(null);
+              if (from >= 0) moveTo(from, index);
+            }}
+          >
             <button
               type="button"
               onClick={() => setLightboxIndex(index)}
-              aria-label={`View ${photo.filename}`}
-              className={cn(
-                'block w-20 h-20 rounded-[var(--radius-sm)] overflow-hidden bg-[var(--bg-input)] snap-start',
-                focusRing,
-              )}
+              aria-label={`View photo ${index + 1} of ${ordered.length}: ${photo.filename}`}
+              className={cn('block w-full h-full rounded-[var(--radius-sm)] overflow-hidden bg-[var(--bg-input)]', focusRing)}
             >
               <img
                 src={getPhotoThumbUrl(photo.id)}
                 alt={photo.filename}
                 loading="lazy"
                 decoding="async"
+                draggable={false}
                 className="w-full h-full object-cover"
               />
             </button>
-            <Tooltip content="Delete photo">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setPhotoToDelete(photo)}
-                className="absolute top-1 right-1 h-8 w-8 rounded-[var(--radius-xs)] bg-[var(--overlay-button)] text-white opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity hover:bg-[var(--overlay-button-hover)] hover:text-[var(--destructive)]"
-                aria-label="Delete photo"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            </Tooltip>
+            <span className="absolute bottom-1 left-1 rounded-full bg-[var(--overlay-button)] px-1.5 text-[11px] font-medium text-white" aria-hidden="true">
+              {index + 1}
+            </span>
+            <div className="absolute top-1 right-1 flex flex-col gap-1">
+              <Tooltip content="Delete photo">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setPhotoToDelete(photo)}
+                  className="h-7 w-7 rounded-[var(--radius-xs)] bg-[var(--overlay-button)] text-white hover:bg-[var(--overlay-button-hover)] hover:text-[var(--destructive)]"
+                  aria-label="Delete photo"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </Tooltip>
+            </div>
+            {ordered.length > 1 && (
+              <div className="absolute bottom-1 right-1 flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  disabled={index === 0}
+                  onClick={() => moveTo(index, index - 1)}
+                  className="h-7 w-7 rounded-[var(--radius-xs)] bg-[var(--overlay-button)] text-white hover:bg-[var(--overlay-button-hover)] disabled:opacity-30"
+                  aria-label={`Move photo ${index + 1} up`}
+                >
+                  <ChevronUp className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  disabled={index === ordered.length - 1}
+                  onClick={() => moveTo(index, index + 1)}
+                  className="h-7 w-7 rounded-[var(--radius-xs)] bg-[var(--overlay-button)] text-white hover:bg-[var(--overlay-button-hover)] disabled:opacity-30"
+                  aria-label={`Move photo ${index + 1} down`}
+                >
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            )}
           </div>
         ))}
-        {uploadingCount > 0 && Array.from({ length: uploadingCount }, (_, i) => (
+        {uploads.map((u, i) => (
           <output
-            // biome-ignore lint/suspicious/noArrayIndexKey: identical stateless placeholders
-            key={i}
+            key={u.key}
             aria-live="polite"
-            className="flex items-center justify-center w-20 h-20 flex-shrink-0 rounded-[var(--radius-sm)] bg-[var(--bg-input)] snap-start"
+            className="flex aspect-square flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] bg-[var(--bg-input)] px-1 text-center"
           >
-            <Loader2 className="h-5 w-5 animate-spin text-[var(--text-tertiary)]" aria-hidden="true" />
+            {u.status === 'failed'
+              ? <AlertCircle className="h-5 w-5 text-[var(--destructive)]" aria-hidden="true" />
+              : <Loader2 className={cn('h-5 w-5 text-[var(--text-tertiary)]', u.status === 'uploading' && 'animate-spin')} aria-hidden="true" />}
+            <span className="text-[11px] text-[var(--text-tertiary)]">
+              {u.status === 'failed' ? 'Failed' : u.status === 'uploading' ? 'Uploading' : `Waiting (${i + 1}/${uploads.length})`}
+            </span>
           </output>
         ))}
         {/* Add photo buttons: take a photo, or pick existing ones */}
@@ -164,13 +263,14 @@ export function PhotoGallery({ binId, variant = 'card' }: PhotoGalleryProps) {
           { label: 'Camera', hint: 'Take a photo', Icon: Camera, ref: cameraRef },
           { label: 'Photos', hint: `Choose from your photos (${ACCEPTED_PHOTO_HINT})`, Icon: ImageIcon, ref: inputRef },
         ].map(({ label, hint, Icon, ref }) => (
-          <Tooltip key={label} content={hint}>
+          <Tooltip key={label} content={atLimit ? `Maximum ${max} photos` : hint}>
             <button
               type="button"
+              disabled={atLimit || busy}
               onClick={() => ref.current?.click()}
               aria-label={label === 'Camera' ? 'Take a photo' : `Add photos from your library. Allowed types: ${ACCEPTED_PHOTO_HINT}.`}
               className={cn(
-                'flex flex-col items-center justify-center w-20 h-20 flex-shrink-0 rounded-[var(--radius-sm)] border-2 border-dashed border-[var(--border-subtle)] text-[var(--text-tertiary)] transition-colors duration-150 hover:border-[var(--accent)] hover:text-[var(--accent)] snap-start',
+                'flex aspect-square flex-col items-center justify-center rounded-[var(--radius-sm)] border-2 border-dashed border-[var(--border-subtle)] text-[var(--text-tertiary)] transition-colors duration-150 hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-40 disabled:pointer-events-none',
                 focusRing,
               )}
             >
@@ -180,6 +280,9 @@ export function PhotoGallery({ binId, variant = 'card' }: PhotoGalleryProps) {
           </Tooltip>
         ))}
       </div>
+      {variant === 'inline' && atLimit && (
+        <p className="mt-1.5 text-[12px] text-[var(--text-tertiary)]">Maximum {max} photos</p>
+      )}
       <input
         ref={inputRef}
         type="file"

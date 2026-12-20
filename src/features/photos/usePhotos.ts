@@ -7,15 +7,11 @@ import type { Photo } from '@/types';
 /** Notify all usePhotos instances to refetch */
 export const notifyPhotosChanged = () => notify(Events.PHOTOS);
 
-const sortByCreatedAsc = (results: Photo[]) =>
-  [...results].sort((a, b) => a.created_at.localeCompare(b.created_at));
-
 export function usePhotos(binId: string | undefined) {
   const { token } = useAuth();
   const { data: photos, isLoading, refresh } = useListData<Photo>(
     binId && token ? `/api/photos?bin_id=${encodeURIComponent(binId)}` : null,
     [Events.PHOTOS],
-    sortByCreatedAsc,
   );
   return { photos, isLoading, refresh };
 }
@@ -46,4 +42,13 @@ export async function deletePhoto(id: string): Promise<Photo> {
   });
   notifyPhotosChanged();
   return photo;
+}
+
+/** Save the packing order (first = bin thumbnail). `photoIds` must list every photo of the bin. */
+export async function reorderPhotos(binId: string, photoIds: string[]): Promise<void> {
+  await apiFetch(`/api/bins/${binId}/photos/order`, {
+    method: 'PUT',
+    body: { photoIds },
+  });
+  notifyPhotosChanged();
 }

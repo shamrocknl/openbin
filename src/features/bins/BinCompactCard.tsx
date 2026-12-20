@@ -7,6 +7,7 @@ import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import type { Bin } from '@/types';
 import { AwayPill } from './AwayPill';
+import { BinThumb } from './BinThumb';
 import { BinTitle } from './BinTitle';
 import { computeBinCardStyles } from './binCardStyles';
 import { areCommonBinCardPropsEqual } from './binMemoUtils';
@@ -62,6 +63,7 @@ export const BinCompactCard = React.memo(function BinCompactCard({
 
   const cardContent = (
     <div className="flex items-center gap-2">
+      {!isPhoto && <BinThumb photoId={bin.first_photo_id} className="h-8 w-8" />}
       <div className="min-w-0 flex-1">
         <h3
           className="font-semibold text-[13px] text-[var(--text-primary)] leading-snug flex items-center gap-1"

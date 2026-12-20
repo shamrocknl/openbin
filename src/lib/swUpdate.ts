@@ -34,6 +34,8 @@ const RELOAD_GUARD_MS = 30_000;
  * deploy cannot cause a reload loop. Returns true when a reload was started.
  */
 export function reloadForStaleBundle(): boolean {
+  // An upload or unsaved edit is running: a reload would throw it away.
+  if (unsavedCount > 0) return false;
   let last = 0;
   try {
     last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);

@@ -24,6 +24,7 @@ router.get('/status', async (_req, res) => {
     qrPayloadMode: config.qrPayloadMode,
     selfHosted: config.selfHosted,
     attachmentsEnabled: config.attachmentsEnabled,
+    maxPhotosPerBin: config.maxPhotosPerBin,
     oauthProviders: getOAuthProviders(),
     oidcDisplayName: config.oidcDisplayName,
     tosVersion: config.selfHosted ? null : CURRENT_TOS_VERSION,

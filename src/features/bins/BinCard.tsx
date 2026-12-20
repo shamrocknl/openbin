@@ -10,6 +10,7 @@ import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import type { Bin } from '@/types';
 import { AwayPill } from './AwayPill';
+import { BinThumb } from './BinThumb';
 import { BinTitle } from './BinTitle';
 import { computeBinCardStyles, TAG_PHOTO_STYLE } from './binCardStyles';
 import { areCommonBinCardPropsEqual } from './binMemoUtils';
@@ -122,6 +123,7 @@ export const BinCard = React.memo(function BinCard({ bin, index = 0, onTagClick,
 
   const cardContent = (
     <div className="flex items-start gap-3 h-full">
+      {!isPhoto && <BinThumb photoId={bin.first_photo_id} className="h-12 w-12" />}
       <div className="min-w-0 flex-1 flex flex-col self-stretch">
         <h3
           className="font-semibold text-[15px] text-[var(--text-primary)] leading-snug row-tight min-w-0 overflow-hidden"

@@ -5,7 +5,7 @@ import { d, query, withTransaction } from '../../db.js';
 import { asyncHandler } from '../../lib/asyncHandler.js';
 import { requireMemberOrAbove, verifyBinAccess } from '../../lib/binAccess.js';
 import { config } from '../../lib/config.js';
-import { NotFoundError, OverLimitError, QuotaExceededError, ValidationError } from '../../lib/httpErrors.js';
+import { ConflictError, NotFoundError, OverLimitError, QuotaExceededError, ValidationError } from '../../lib/httpErrors.js';
 import { generateThumbnail } from '../../lib/photoHelpers.js';
 import { assertLocationWritable, assertPhotoStorageAllowedTx, generateUpgradeAction, getUserFeatures, getUserPlanInfo, invalidateOverLimitCache, renderActionAsUrl } from '../../lib/planGate.js';
 import { logRouteActivity } from '../../lib/routeHelpers.js';
@@ -48,7 +48,7 @@ router.post('/:id/photos', asyncHandler(async (req, res, next) => {
     throw new NotFoundError('Bin not found');
   }
   if (countResult.rows[0].cnt >= config.maxPhotosPerBin) {
-    throw new QuotaExceededError('BIN_PHOTO_LIMIT', `Maximum ${config.maxPhotosPerBin} photos per bin`);
+    throw new ConflictError({ code: 'BIN_PHOTO_LIMIT', message: `Maximum ${config.maxPhotosPerBin} photos per bin`, max: config.maxPhotosPerBin });
   }
 
   await Promise.all([
@@ -144,10 +144,16 @@ router.post('/:id/photos', asyncHandler(async (req, res, next) => {
   const result = await withTransaction(async (tx) => {
     await assertPhotoStorageAllowedTx(req.user!.id, tx);
 
+    // Re-check the cap inside the transaction: parallel uploads all pass the early check.
+    const cnt = await tx('SELECT COUNT(*) as cnt FROM photos WHERE bin_id = $1', [binId]);
+    if (Number(cnt.rows[0].cnt) >= config.maxPhotosPerBin) {
+      throw new ConflictError({ code: 'BIN_PHOTO_LIMIT', message: `Maximum ${config.maxPhotosPerBin} photos per bin`, max: config.maxPhotosPerBin });
+    }
+
     const [insertResult] = await Promise.all([
       tx(
-        `INSERT INTO photos (id, bin_id, filename, mime_type, size, storage_path, thumb_path, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        `INSERT INTO photos (id, bin_id, filename, mime_type, size, storage_path, thumb_path, created_by, position)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (SELECT COALESCE(MAX(position), -1) + 1 FROM photos WHERE bin_id = $2))
          RETURNING id, bin_id, filename, mime_type, size, storage_path, thumb_path, created_by, created_at`,
         [photoId, binId, path.basename(file.originalname).slice(0, 255), file.mimetype, file.size, storagePath, thumbPath, req.user!.id]
       ),
@@ -163,6 +169,34 @@ router.post('/:id/photos', asyncHandler(async (req, res, next) => {
   logRouteActivity(req, { entityType: 'bin', locationId: access.locationId, action: 'add_photo', entityId: binId, entityName: access.name });
 
   res.status(201).json({ id: photo.id });
+}));
+
+// PUT /api/bins/:id/photos/order — set the packing order: body { photoIds: string[] } with every photo of the bin
+router.put('/:id/photos/order', asyncHandler(async (req, res) => {
+  const binId = req.params.id;
+  const userId = req.user!.id;
+  const access = await verifyBinAccess(binId, userId);
+  if (!access) throw new NotFoundError('Bin not found');
+  await requireMemberOrAbove(access.locationId, userId, 'reorder photos');
+
+  const photoIds: unknown = req.body?.photoIds;
+  if (!Array.isArray(photoIds) || photoIds.some((id) => typeof id !== 'string')) {
+    throw new ValidationError('photoIds must be an array of photo ids');
+  }
+  const existing = await query<{ id: string }>('SELECT id FROM photos WHERE bin_id = $1', [binId]);
+  const have = new Set(existing.rows.map((r) => r.id));
+  if (photoIds.length !== have.size || new Set(photoIds).size !== photoIds.length || photoIds.some((id) => !have.has(id as string))) {
+    throw new ValidationError('photoIds must list every photo of the bin exactly once');
+  }
+
+  await withTransaction(async (tx) => {
+    for (let i = 0; i < photoIds.length; i++) {
+      await tx('UPDATE photos SET position = $1 WHERE id = $2 AND bin_id = $3', [i, photoIds[i], binId]);
+    }
+    await tx(`UPDATE bins SET updated_at = ${d.now()} WHERE id = $1`, [binId]);
+  });
+
+  res.json({ photoIds });
 }));
 
 export default router;

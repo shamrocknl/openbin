@@ -11,7 +11,7 @@ import { AuthProvider } from '@/lib/auth';
 import { lazyWithRetry } from '@/lib/lazyWithRetry';
 import { NavigationGuardProvider } from '@/lib/navigationGuard';
 import { initQrConfig } from '@/lib/qrConfig';
-import { hasUnsavedWork, installStaleBundleRecovery } from '@/lib/swUpdate';
+import { installStaleBundleRecovery } from '@/lib/swUpdate';
 import { PlanProvider } from '@/lib/usePlan';
 import { UserPreferencesProvider } from '@/lib/userPreferences';
 import { isSafeExternalUrl } from '@/lib/utils';
@@ -287,15 +287,13 @@ function SWUpdateNotifier() {
       }
       if (controllerChangeHandled) return;
       controllerChangeHandled = true;
-      if (hasUnsavedWork()) {
-        showToast({
-          message: 'Update available. Reload when you are done editing.',
-          duration: 600000,
-          action: { label: 'Reload', onClick: () => window.location.reload() },
-        });
-      } else {
-        window.location.reload();
-      }
+      // Never reload by itself: returning from the camera triggers an update check, and a
+      // reload then threw away a photo upload that was still running. The user reloads.
+      showToast({
+        message: 'Update available. Reload when you are done.',
+        duration: 600000,
+        action: { label: 'Reload', onClick: () => window.location.reload() },
+      });
     };
     navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
 

@@ -216,6 +216,8 @@ export interface Bin {
   updated_at: string;
   deleted_at?: string | null;
   is_pinned?: boolean;
+  /** First photo in packing order; used as the list thumbnail. */
+  first_photo_id?: string | null;
 }
 
 export interface CustomField {

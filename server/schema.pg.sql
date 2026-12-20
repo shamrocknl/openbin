@@ -233,6 +233,7 @@ CREATE TABLE IF NOT EXISTS photos (
   size          INTEGER NOT NULL,
   storage_path  TEXT NOT NULL,
   thumb_path    TEXT,
+  position      INTEGER NOT NULL DEFAULT 0,
   created_by    TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at    TEXT NOT NULL DEFAULT (NOW())
 );
