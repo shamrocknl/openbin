@@ -66,7 +66,7 @@ router.get('/:token', asyncHandler(async (req, res) => {
 
   // Fetch photos list (IDs and filenames only)
   const photosResult = await query(
-    'SELECT id, filename, mime_type, size, created_at FROM photos WHERE bin_id = $1 ORDER BY created_at',
+    'SELECT id, filename, mime_type, size, created_at FROM photos WHERE bin_id = $1 ORDER BY position, created_at',
     [share.bin_id],
   );
 

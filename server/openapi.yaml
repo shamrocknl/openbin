@@ -1555,11 +1555,6 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
           examples:
-            binLimit:
-              summary: Per-bin photo limit
-              value:
-                error: BIN_PHOTO_LIMIT
-                message: Maximum 1 photos per bin
             userQuota:
               summary: Per-user demo quota
               value:
@@ -3592,8 +3587,48 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: Bin already holds the maximum number of photos (MAX_PHOTOS_PER_BIN, default 20)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: BIN_PHOTO_LIMIT
+                message: Maximum 20 photos per bin
         '413':
           $ref: '#/components/responses/QuotaExceeded'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /bins/{id}/photos/order:
+    put:
+      tags: [Bins]
+      summary: Reorder the photos of a bin
+      description: Body lists every photo id of the bin once, in the new packing order (first = bin thumbnail).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photoIds]
+              properties:
+                photoIds:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Order saved
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationError'
 

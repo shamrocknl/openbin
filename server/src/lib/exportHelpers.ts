@@ -19,8 +19,8 @@ const ALLOWED_PHOTO_EXTS = new Set(Object.values(MIME_TO_EXT));
 
 /** Export size limits to prevent DoS via unbounded base64 photo streaming */
 export const MAX_EXPORT_BINS = 5000;
-export const MAX_EXPORT_PHOTOS_PER_BIN = 50;
-export const MAX_EXPORT_TOTAL_PHOTOS = 1000;
+export const MAX_EXPORT_PHOTOS_PER_BIN = 100; // matches the MAX_PHOTOS_PER_BIN ceiling
+export const MAX_EXPORT_TOTAL_PHOTOS = 10000;
 
 /** One item in an export. A bare string means: Durable, quantity 1, nothing else set. */
 export interface ExportItem {
@@ -273,7 +273,7 @@ export async function resolveListIdByName(
 /** Load photo metadata for a bin (no file data). */
 export async function loadBinPhotoMeta(binId: string) {
   const result = await query(
-    'SELECT id, filename, mime_type, storage_path, created_by, created_at FROM photos WHERE bin_id = $1',
+    'SELECT id, filename, mime_type, storage_path, created_by, created_at FROM photos WHERE bin_id = $1 ORDER BY position, created_at, id',
     [binId]
   );
   return result.rows;
@@ -775,6 +775,7 @@ export async function importPhotos(binId: string, locationId: string, photos: Ex
   let dirEnsured = false;
   const creatorCache = new Map<string | undefined, string>();
 
+  let nextPosition = 0;
   for (const photo of photos) {
     const buffer = Buffer.from(photo.data, 'base64');
     if (buffer.length > 10 * 1024 * 1024) { skipped++; continue; }
@@ -818,9 +819,9 @@ export async function importPhotos(binId: string, locationId: string, photos: Ex
       creatorCache.set(photo.createdBy, resolvedPhotoCreator);
     }
     await q(
-      `INSERT INTO photos (id, bin_id, filename, mime_type, size, storage_path, created_by, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [photoId, binId, safeOriginalName, safeMimeType, buffer.length, storagePath, resolvedPhotoCreator, photo.createdAt || new Date().toISOString()]
+      `INSERT INTO photos (id, bin_id, filename, mime_type, size, storage_path, created_by, created_at, position)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [photoId, binId, safeOriginalName, safeMimeType, buffer.length, storagePath, resolvedPhotoCreator, photo.createdAt || new Date().toISOString(), nextPosition++]
     );
     imported++;
   }

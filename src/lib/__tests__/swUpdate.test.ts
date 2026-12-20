@@ -39,6 +39,14 @@ describe('stale bundle recovery', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('does not reload while an upload or edit is registered', () => {
+    const done = registerUnsavedChanges();
+    expect(reloadForStaleBundle()).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    done();
+    expect(reloadForStaleBundle()).toBe(true);
+  });
+
   it('reloads on vite:preloadError and cancels the error', () => {
     const remove = installStaleBundleRecovery();
     const event = new Event('vite:preloadError', { cancelable: true });

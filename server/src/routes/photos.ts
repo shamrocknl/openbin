@@ -37,7 +37,7 @@ router.get('/', asyncHandler(async (req, res) => {
 
   const result = await query(
     `SELECT id, bin_id, filename, mime_type, size, created_by, created_at
-     FROM photos WHERE bin_id = $1 ORDER BY created_at ASC`,
+     FROM photos WHERE bin_id = $1 ORDER BY position ASC, created_at ASC, id ASC`,
     [binId]
   );
 

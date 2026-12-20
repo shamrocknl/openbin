@@ -82,7 +82,7 @@ All settings are optional. Set environment variables or create a `.env` file to 
 | **Uploads** | | |
 | `MAX_PHOTO_SIZE_MB` | Max photo upload size in MB (1–50) | `5` |
 | `MAX_AVATAR_SIZE_MB` | Max avatar upload size in MB (1–10) | `2` |
-| `MAX_PHOTOS_PER_BIN` | Max photos per bin (1–100) | `1` |
+| `MAX_PHOTOS_PER_BIN` | Max photos per bin (1–100). Over the limit the API answers `409 BIN_PHOTO_LIMIT` | `20` |
 | `UPLOAD_QUOTA_DEMO_MB` | Per-user upload quota in demo mode | `5` |
 | `UPLOAD_QUOTA_GLOBAL_DEMO_MB` | Global upload quota in demo mode | `50` |
 | **AI (server-wide fallback)** | | |

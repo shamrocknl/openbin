@@ -212,7 +212,7 @@ export const config = Object.freeze({
   // Upload limits
   maxPhotoSizeMb: clamp(parseInt(process.env.MAX_PHOTO_SIZE_MB || '5', 10), 1, 50, 5),
   maxAvatarSizeMb: 2,
-  maxPhotosPerBin: clamp(parseInt(process.env.MAX_PHOTOS_PER_BIN || '1', 10), 1, 100, 1),
+  maxPhotosPerBin: clamp(parseInt(process.env.MAX_PHOTOS_PER_BIN || '20', 10), 1, 100, 20),
   uploadQuotaDemoMb: 5,
   uploadQuotaGlobalDemoMb: 50,
 

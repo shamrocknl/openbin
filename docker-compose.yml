@@ -9,6 +9,8 @@ services:
     environment:
       DATABASE_PATH: /data/openbin.db
       PHOTO_STORAGE_PATH: /data/photos
+      # Max photos per bin (1-100, default 20).
+      # MAX_PHOTOS_PER_BIN: 20
       # Address printed into QR codes and labels (<PUBLIC_BASE_URL>/b/<code>). Unset: the address the app is opened from.
       # PUBLIC_BASE_URL: https://bins.example.com
     volumes:
